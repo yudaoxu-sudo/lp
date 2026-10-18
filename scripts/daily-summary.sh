@@ -7,14 +7,19 @@ SCAN=/var/log/lp-scan/latest.json
 ALERTS=/var/log/lp-monitor/alerts.jsonl
 TOKEN=$(python3 -c "import json;print(json.load(open('$CFG'))['telegram_bot_token'])")
 CHAT=$(python3 -c "import json;print(json.load(open('$CFG'))['telegram_chat_id'])")
-python3 - "$STATE" "$SCAN" "$ALERTS" > /tmp/lp-summary.txt <<'PY'
+LOG=$(ls -t /var/log/lp-monitor/*/samples-*.jsonl 2>/dev/null | head -1)
+python3 - "$STATE" "$SCAN" "$ALERTS" "$LOG" > /tmp/lp-summary.txt <<'PY'
 import json,sys,datetime,os
 state=json.load(open(sys.argv[1])); scan=json.load(open(sys.argv[2])) if os.path.exists(sys.argv[2]) else {}
 alerts=[json.loads(l) for l in open(sys.argv[3])] if os.path.exists(sys.argv[3]) else []
 day=(datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(hours=24)).isoformat()
 recent=[a for a in alerts if a.get('at','')>=day]
+last={}
+if len(sys.argv)>4 and os.path.exists(sys.argv[4]):
+    try: last=json.loads(open(sys.argv[4]).read().splitlines()[-1])
+    except Exception: last={}
 lines=[]
-lines.append(f"仓位：last_success={state.get('last_success_at','-')}，失败={state.get('consecutive_failures',0)}")
+lines.append(f"仓位：status={last.get('status','-')}，价格=${last.get('price_token1_per_token0',0):.4f}，tick={last.get('tick','-')}")
 lines.append(f"24h 告警：{len(recent)} 条" + (f"，最近 {recent[-1].get('reasons')}" if recent else ""))
 if scan:
     top=scan.get('top') or []
