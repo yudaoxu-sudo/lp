@@ -91,7 +91,8 @@ function execute(o) {
   if (!String(o.confirm).toLowerCase().startsWith(intent.hash.slice(0, 8))) die('confirm token mismatch (use first 8 of hash)');
   const s = settings();
   const limit = Number(s?.dailyLimit ?? 0);
-  if (limit > MAX_LIMIT) die(`wallet daily limit ${limit} > ${MAX_LIMIT}; lower it in Binance App first`);
+  if (limit > MAX_LIMIT && o['accept-limit'] !== true) die(`wallet daily limit ${limit} > ${MAX_LIMIT}; lower it in Binance App first (or pass --accept-limit for a small test)`);
+  if (limit > MAX_LIMIT) console.error(`WARN: daily limit ${limit} > ${MAX_LIMIT}; proceeding because --accept-limit was passed`);
   const p = intent.params;
   const token = String(p.token || 'USDT').toUpperCase();
   const args = ['defi', intent.action === 'lp-add' ? 'lp-add' : intent.action === 'lp-remove' ? 'lp-remove' : 'claim'];
