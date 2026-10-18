@@ -2,14 +2,17 @@
 # 本地健康检查：服务停了 / 监控超过 5 分钟无成功快照 / 扫描超过 25 分钟没跑 → Telegram
 set -euo pipefail
 CFG=/etc/lp-monitor/config.json
-STATE=/var/lib/lp-monitor/state.json
+STATE=/var/lib/lp-monitor/2846725/state.json
 SCAN=/var/log/lp-scan/latest.json
 TOKEN=$(python3 -c "import json;print(json.load(open('$CFG'))['telegram_bot_token'])")
 CHAT=$(python3 -c "import json;print(json.load(open('$CFG'))['telegram_chat_id'])")
 send() { curl -s -m 8 -X POST "https://api.telegram.org/bot$TOKEN/sendMessage" \
   -d "chat_id=$CHAT" -d "text=$1" -d "disable_web_page_preview=true" >/dev/null || true; }
 problems=()
-systemctl is-active --quiet lp-monitor || problems+=("lp-monitor 未运行")
+active=$(systemctl list-units --type=service --state=active --no-legend "lp-monitor@*" | wc -l | tr -d " ")
+failed=$(systemctl list-units --type=service --state=failed --no-legend "lp-monitor@*" | wc -l | tr -d " ")
+[ "$active" -ge 1 ] || problems+=("没有活跃的 lp-monitor@ 实例")
+[ "$failed" -eq 0 ] || problems+=("有 lp-monitor@ 实例处于 failed")
 systemctl is-active --quiet lp-scan.timer || problems+=("lp-scan.timer 未运行")
 now=$(date +%s)
 last=$(python3 -c "import json;print(json.load(open('$STATE')).get('last_success_at') or '')" 2>/dev/null || true)

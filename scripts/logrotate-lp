@@ -1,0 +1,17 @@
+/var/log/lp-monitor/*/*.jsonl {
+  daily
+  rotate 14
+  compress
+  missingok
+  notifempty
+  copytruncate
+  su lpmon lpmon
+}
+/var/log/lp-exec/receipts/*.json {
+  daily
+  rotate 30
+  compress
+  missingok
+  notifempty
+  su root root
+}

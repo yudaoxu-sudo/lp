@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# 每天 08:00 发一条 Telegram 摘要
+set -u
+CFG=/etc/lp-monitor/config.json
+STATE=/var/lib/lp-monitor/2846725/state.json
+SCAN=/var/log/lp-scan/latest.json
+ALERTS=/var/log/lp-monitor/alerts.jsonl
+TOKEN=$(python3 -c "import json;print(json.load(open('$CFG'))['telegram_bot_token'])")
+CHAT=$(python3 -c "import json;print(json.load(open('$CFG'))['telegram_chat_id'])")
+python3 - "$STATE" "$SCAN" "$ALERTS" > /tmp/lp-summary.txt <<'PY'
+import json,sys,datetime,os
+state=json.load(open(sys.argv[1])); scan=json.load(open(sys.argv[2])) if os.path.exists(sys.argv[2]) else {}
+alerts=[json.loads(l) for l in open(sys.argv[3])] if os.path.exists(sys.argv[3]) else []
+day=(datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(hours=24)).isoformat()
+recent=[a for a in alerts if a.get('at','')>=day]
+lines=[]
+lines.append(f"仓位：last_success={state.get('last_success_at','-')}，失败={state.get('consecutive_failures',0)}")
+lines.append(f"24h 告警：{len(recent)} 条" + (f"，最近 {recent[-1].get('reasons')}" if recent else ""))
+if scan:
+    top=scan.get('top') or []
+    lines.append(f"扫链：合格 {scan.get('qualified',0)}，新 {scan.get('fresh',0)}，错误 {len(scan.get('errors') or [])}")
+    if top: lines.append("候选：" + "、".join(f"{x['chain']}/{x['symbol']}({x['score']})" for x in top[:3]))
+print("\n".join(lines))
+PY
+MSG="【LP 日报】$(cat /tmp/lp-summary.txt)"
+curl -s -m 10 -X POST "https://api.telegram.org/bot$TOKEN/sendMessage" -d "chat_id=$CHAT" -d "text=$MSG" -d "disable_web_page_preview=true" >/dev/null || true

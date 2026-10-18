@@ -7,9 +7,11 @@ mkdir -p "$DEST"; chmod 700 "$DEST"
 STAMP=$(date +%F-%H%M)
 OUT="$DEST/lp-backup-$STAMP.tgz"
 tar czf "$OUT" \
-  /etc/lp-monitor/config.json \
-  /var/lib/lp-monitor/state.json \
-  /var/log/lp-monitor 2>/dev/null || true
+  /etc/lp-monitor \
+  /var/lib/lp-monitor \
+  /var/log/lp-monitor \
+  /var/log/lp-scan \
+  /var/log/lp-exec 2>/dev/null || true
 chmod 600 "$OUT"
 echo "$OUT"
 # 只保留最近 14 份
