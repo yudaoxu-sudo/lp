@@ -1,0 +1,19 @@
+[Unit]
+Description=LP server-side candidate scanner
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=lpmon
+Group=lpmon
+Environment=LP_SCAN_STATE=/var/lib/lp-scan/state.json
+Environment=LP_SCAN_OUT=/var/log/lp-scan/latest.json
+EnvironmentFile=-/etc/lp-scan/env
+ExecStart=/usr/bin/node /opt/lp-scan/scan.mjs
+TimeoutStartSec=120
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/lp-scan /var/log/lp-scan
