@@ -61,12 +61,17 @@ function preview(actionArg, o) {
   if (!(slip >= 1 && slip <= MAX_SLIP_BPS)) die(`slippage-bps must be 1..${MAX_SLIP_BPS}`);
   const range = o['price-range'] === undefined ? null : Number(o['price-range']);
   if (range !== null && (!(range > 0) || range > MAX_RANGE)) die(`price-range must be 0..${MAX_RANGE}`);
-  need(o, ['nft', 'investment']);
+  need(o, ['investment']);
+  if (action === 'lp-remove' || action === 'claim') need(o, ['nft']);
   const args = ['defi', 'preview', '--action', action, '--investmentId', o.investment, '--binanceChainId', '56', '--gasLevel', 'MEDIUM'];
   if (action === 'lp-add') {
-    if (!o.nft) die('lp-add needs --nft for top-up (v1 only supports top-up)');
-    args.push('--nftId', o.nft, '--tokenAddress', TOKENS[token], '--amount', String(amount));
-    if (range !== null) args.push('--priceRange', String(range));
+    if (o.nft) {
+      args.push('--nftId', o.nft, '--tokenAddress', TOKENS[token], '--amount', String(amount));
+      if (range !== null) args.push('--priceRange', String(range));
+    } else {
+      if (range === null) die('new position needs --price-range (no --nft given)');
+      args.push('--tokenAddress', TOKENS[token], '--amount', String(amount), '--priceRange', String(range));
+    }
   } else if (action === 'lp-remove') {
     args.push('--nftId', o.nft, '--ratio', String(Number(o.ratio || 1)));
   } else if (action === 'claim') {
@@ -97,7 +102,10 @@ function execute(o) {
   const token = String(p.token || 'USDT').toUpperCase();
   const args = ['defi', intent.action === 'lp-add' ? 'lp-add' : intent.action === 'lp-remove' ? 'lp-remove' : 'claim'];
   args.push('--investmentId', p.investment, '--binanceChainId', '56', '--gasLevel', 'MEDIUM');
-  if (intent.action === 'lp-add') args.push('--nftId', p.nft, '--tokenAddress', TOKENS[token], '--amount', String(p.amount), '--slippageBps', String(p['slippage-bps'] || 50));
+  if (intent.action === 'lp-add') {
+    if (p.nft) args.push('--nftId', p.nft, '--tokenAddress', TOKENS[token], '--amount', String(p.amount), '--slippageBps', String(p['slippage-bps'] || 50));
+    else args.push('--tokenAddress', TOKENS[token], '--amount', String(p.amount), '--priceRange', String(p['price-range']), '--slippageBps', String(p['slippage-bps'] || 50));
+  }
   if (intent.action === 'lp-remove') args.push('--nftId', p.nft, '--ratio', String(Number(p.ratio || 1)), '--slippageBps', String(p['slippage-bps'] || 50));
   if (intent.action === 'claim') args.push('--claimType', 'LP_FEE', '--nftId', p.nft);
   if (o.approve === true) args.push('--force');
@@ -108,8 +116,23 @@ function execute(o) {
   if (r.code === 2 || r.json?.confirming) console.error('CONFIRMING: 已提交待确认；在 Binance App 确认后，用 --approve 重跑同一 intent。');
 }
 
+function status() {
+  const p = baw(['defi', 'position', '--binanceChainId', '56']);
+  if (!p.json?.success) die(`position failed: ${JSON.stringify(p.json?.error || p.raw).slice(0, 200)}`);
+  const d = p.json.data || {};
+  console.log(`总价值 $${d.deFiTotalValue}`);
+  for (const proto of d.deFiProtocolVOList || []) for (const pool of proto.poolList || []) for (const pc of pool.positionCollectionList || []) for (const pos of pc.positionList || []) {
+    const det = pos.positionDetail || {};
+    console.log(`${pos.underlyingAssetName} NFT ${det.positionIndex} ticks ${det.tickLower}-${det.tickUpper} active=${det.active}`);
+    for (const t of pos.tokenList?.reward || []) console.log(`  reward ${t.tokenSymbol} ${t.tokenAmount} (~$${(Number(t.tokenAmount) * Number(t.tokenPrice || 0)).toFixed(3)})`);
+  }
+  const b = baw(['wallet', 'balance']);
+  if (b.json?.success) for (const x of b.json.data || []) if (x.binanceChainId === '56') console.log(`balance ${x.symbol} ${x.balance} (~$${Number(x.value).toFixed(3)})`);
+}
+
 const args = process.argv.slice(2);
 const cmd = args[0];
 if (cmd === 'preview') preview(args[1], parse(args.slice(2)));
 else if (cmd === 'execute') execute(parse(args.slice(1)));
+else if (cmd === 'status') status();
 else die('usage: lpexec preview <add|remove|claim> ... | lpexec execute --intent FILE --confirm HASH8 [--approve]');

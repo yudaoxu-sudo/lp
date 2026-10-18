@@ -1,10 +1,17 @@
 # RUNBOOK — 日常运维
 
-服务器：`159.138.146.37`（香港，Ubuntu 24.04）
-服务：`lp-monitor.service`
-日志：`/var/log/lp-monitor/`
-状态：`/var/lib/lp-monitor/state.json`
-配置：`/etc/lp-monitor/config.json`
+服务器：`159.138.146.37`（香港，Ubuntu 24.04，2C2G）
+仓库：`git@github.com:yudaoxu-sudo/lp.git`
+
+## 服务一览
+
+| 服务 | 作用 | 日志 |
+|---|---|---|
+| `lp-monitor@2846725` | 单 NFT 仓位监控（每分钟） | `/var/log/lp-monitor/2846725/` |
+| `lp-scan.timer` | 服务器扫链（10 分钟，4 链轮转） | `/var/log/lp-scan/latest.json` |
+| `lp-healthcheck.timer` | 本地健康检查（5 分钟） | `journalctl -u lp-healthcheck` |
+| `lp-backup`（cron 03:10） | 配置/状态/日志打包 | `/var/backups/lp/` |
+| `lp-summary`（cron 08:00） | Telegram 日报（含净收益） | `/var/log/lp-summary.log` |
 
 ## 登录
 
@@ -12,95 +19,80 @@
 ssh -i ~/.ssh/huawei_lp root@159.138.146.37
 ```
 
-（密码登录仍开着，部署稳定后会关闭。）
-
 ## 看状态
 
 ```bash
-systemctl status lp-monitor --no-pager
-journalctl -u lp-monitor -n 50 --no-pager
-tail -5 /var/log/lp-monitor/samples-$(date +%F).jsonl
-tail -5 /var/log/lp-monitor/alerts.jsonl
-cat /var/lib/lp-monitor/state.json
+systemctl status lp-monitor@2846725 --no-pager
+systemctl list-timers 'lp-*' --no-pager
+tail -1 /var/log/lp-monitor/2846725/samples-$(date +%F).jsonl
+tail -5 /var/log/lp-monitor/2846725/alerts.jsonl
+cat /var/lib/lp-monitor/2846725/state.json
 ```
 
-## 重启 / 停 / 起
+## 加一个新仓位
 
 ```bash
-systemctl restart lp-monitor
-systemctl stop lp-monitor
-systemctl start lp-monitor
+/opt/lp-scripts/add-position.sh <nft_id> [label]
+```
+
+会创建 `/etc/lp-monitor/<nft>.json`、状态/日志目录，并启动 `lp-monitor@<nft>`。
+新配置默认复用 2846725 的 Telegram 凭证；记得填 `entry_usd` 供日报算净收益。
+
+## 重启 / 停
+
+```bash
+systemctl restart lp-monitor@2846725
+systemctl stop lp-monitor@2846725
 ```
 
 ## 改配置
 
 ```bash
-vi /etc/lp-monitor/config.json   # root:lpmon 0640
-systemctl restart lp-monitor
+vi /etc/lp-monitor/2846725.json   # root:lpmon 0640
+systemctl restart lp-monitor@2846725
 ```
 
-改完先跑一次探针：
+探针：
 
 ```bash
-runuser -u lpmon -- env TZ=Asia/Shanghai LP_MONITOR_CONFIG=/etc/lp-monitor/config.json \
+runuser -u lpmon -- env TZ=Asia/Shanghai LP_MONITOR_CONFIG=/etc/lp-monitor/2846725.json \
   node /opt/lp-monitor/monitor.mjs --probe
 ```
 
 ## 测告警通道
 
 ```bash
-runuser -u lpmon -- env TZ=Asia/Shanghai LP_MONITOR_CONFIG=/etc/lp-monitor/config.json \
+runuser -u lpmon -- env TZ=Asia/Shanghai LP_MONITOR_CONFIG=/etc/lp-monitor/2846725.json \
   node /opt/lp-monitor/monitor.mjs --notify-test
 ```
 
-Telegram 应收到一条“通道测试”。
+## 执行（lpexec）
 
-## 换成长期常驻（24h 试跑结束后）
-
-当前 `trial_hours: 24`，到点进程会正常退出、不再重启。
-改成长期需要改代码里的 trial 判断（不能只改 config，校验会拒绝），步骤：
-
-1. 备份 `monitor.mjs`；
-2. 把 `trial_hours` 固定校验和 `trial_ends_at` 循环条件改成无限；
-3. `node --check`；
-4. 部署、`systemctl restart`；
-5. 确认 `state.json` 里没有到期时间。
-
-（P2 会把这部分做成配置项 `trial_hours: 0` = 永久。）
-
-## 加一个新仓位
-
-当前版本写死 NFT `2846725`，加仓需要改代码（P2 支持数组）。
-临时方案：复制一份服务/配置，改 `token_id` 和端口，另起一个 unit。
-
-## 日志轮转
-
-`/etc/logrotate.d/lp-monitor`：
-
+```bash
+export PATH=$PATH:/usr/local/bin
+node /opt/lp-exec/lpexec.mjs status
+node /opt/lp-exec/lpexec.mjs preview add --nft 2846725 --investment <id> --amount 0.05 --slippage-bps 50
+node /opt/lp-exec/lpexec.mjs execute --intent /var/log/lp-exec/intents/<hash>.json --confirm <hash8>
 ```
-/var/log/lp-monitor/*.jsonl {
-  daily
-  rotate 14
-  compress
-  missingok
-  notifempty
-  copytruncate
-}
+
+详见 `exec/README.md`。
+
+## 备份 / 恢复
+
+```bash
+/opt/lp-scripts/backup.sh /var/backups/lp
+/opt/lp-scripts/restore.sh /var/backups/lp/lp-backup-YYYY-MM-DD-HHMM.tgz
 ```
+
+## 排障
+
+- Telegram 没消息：`node -e "fetch('https://api.telegram.org/bot<token>/getMe').then(r=>r.json()).then(console.log)"`
+- 扫链报 429：已对失败链做 30 分钟冷却；仍频繁时把 `BATCH` 调小
+- 监控无样本：`journalctl -u lp-monitor@2846725 -n 50`
+- 整机失联：Mac 上的 `com.lp.watchdog` 每 10 分钟会发 Telegram
 
 ## 安全
 
-- `ufw` 只开 22；`fail2ban` 开 sshd
-- 热钱包上线后：私钥 `/etc/lp-exec/wallet.env` 0600 root，绝不进 git/聊天
-- 每月轮换 Telegram bot token（BotFather `/revoke`）
-- 定期 `npm audit`（部署目录）
-
-## 故障排查
-
-| 现象 | 检查 |
-|---|---|
-| Telegram 没消息 | `--notify-test`；token/chat_id；服务器出网 443 |
-| 一直 `consecutive_3_failures` | RPC 可达性；`curl -s https://bsc-dataseed.bnbchain.org` |
-| 服务反复重启 | `journalctl -u lp-monitor -n 100`；内存 384M 上限 |
-| 价格/区间不对 | `--probe` 输出；确认 NFT 未转移、池子未变 |
-| 告警太吵 | 调 `near_boundary_fraction` 或加 dedupe（P2） |
+- 私钥不在服务器：Binance 用 MPC 会话（`/root/.baw/session.json`），OKX 用 TEE 会话
+- 钱包日限额建议调到 200；当前 50,000（余额小，暂时接受）
+- 端口只开 22；部署稳定后关闭密码登录
