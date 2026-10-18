@@ -1,0 +1,8 @@
+node_modules/
+*.log
+*.jsonl
+config.json
+config.new.json
+*.bak
+.env
+.DS_Store
