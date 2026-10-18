@@ -227,8 +227,14 @@ async function main() {
     console.log(JSON.stringify(event)); return;
   }
   if (process.argv.includes('--notify-test')) {
-    const mid = await sendTelegram(cfg, { at: now(), reasons: ['test'], status: 'inside', tick: 0 });
-    console.log(JSON.stringify({ ok: true, message_id: mid })); return;
+    const probe = { at: now(), reasons: ['test'], status: 'inside', tick: 0, note: 'channel test' };
+    const mid = await sendTelegram(cfg, probe);
+    let webhookStatus = null;
+    if (cfg.webhook_url) {
+      const r = await fetch(cfg.webhook_url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(probe), signal: AbortSignal.timeout(5000), redirect: 'error' });
+      webhookStatus = r.status; await r.body?.cancel();
+    }
+    console.log(JSON.stringify({ ok: true, message_id: mid, webhook_status: webhookStatus })); return;
   }
   const stateFile = path.join(cfg.state_dir, 'state.json');
   let state = fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, 'utf8')) : {};
@@ -250,21 +256,28 @@ async function main() {
     const pending = [];
     for (const item of state.outbox) {
       if (Date.now() < item.next_at) { pending.push(item); continue; }
-      try {
-        if (cfg.telegram_bot_token && cfg.telegram_chat_id) {
+      let failure = null;
+      if (cfg.telegram_bot_token && cfg.telegram_chat_id && !item.telegram_sent) {
+        try {
           const messageId = await sendTelegram(cfg, item.event);
+          item.telegram_sent = true;
           audit({ type: 'telegram_delivered', event_at: item.event.at, message_id: messageId, attempts: item.attempts + 1 });
-        } else {
+        } catch (error) { failure = error; }
+      }
+      if (cfg.webhook_url && !item.webhook_sent) {
+        try {
           const r = await fetch(cfg.webhook_url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(item.event), signal: AbortSignal.timeout(5000), redirect: 'error' });
           invariant(r.ok, `Webhook HTTP ${r.status}`);
           await r.body?.cancel();
+          item.webhook_sent = true;
           audit({ type: 'webhook_delivered', event_at: item.event.at, attempts: item.attempts + 1 });
-        }
-      } catch (error) {
+        } catch (error) { failure = error; }
+      }
+      if (failure) {
         item.attempts++;
         item.next_at = Date.now() + Math.min(3600000, 60000 * 2 ** Math.min(item.attempts - 1, 6));
         pending.push(item);
-        audit({ type: 'webhook_error', event_at: item.event.at, attempts: item.attempts, error: String(error.message) });
+        audit({ type: 'delivery_error', event_at: item.event.at, attempts: item.attempts, error: String(failure.message) });
       }
     }
     state.outbox = pending;
