@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const CHAINS = ['bsc', 'x-layer', 'solana', 'base', 'eth', 'robinhood', 'arc'];
+const BATCH = 4;
 const STATE = process.env.LP_SCAN_STATE || '/var/lib/lp-scan/state.json';
 const OUT = process.env.LP_SCAN_OUT || '/var/log/lp-scan/latest.json';
 const MIN_SCORE = 60;
@@ -40,6 +41,7 @@ function score(pool) {
   let status = 'eligible';
   if ([liq, vol, chg, age, turn].some(v => v === null)) status = 'missing_metrics';
   else if (chg > 500 || chg < -90) status = 'anomaly_excluded';
+  else if (chg < -50) status = 'crash_excluded';
   else if (age < 1) status = 'observe_lt1h';
   else if (s < MIN_SCORE) status = 'weak_signal';
   return { s, why, status, liq, vol, chg, turn, age };
@@ -48,9 +50,11 @@ function score(pool) {
 const errors = [];
 const state = loadState();
 const cooldown = state.cooldown || {};
+const cursor = Number(state.cursor || 0);
+const rotated = [...CHAINS.slice(cursor), ...CHAINS.slice(0, cursor)];
+const batch = rotated.filter(c => !(cooldown[c] && cooldown[c] > now)).slice(0, BATCH);
 const all = [];
-for (const chain of CHAINS) {
-  if (cooldown[chain] && cooldown[chain] > now) { errors.push(`${chain}:cooldown`); continue; }
+for (const chain of batch) {
   try {
     const pools = await get(chain);
     for (const p of pools) {
@@ -66,7 +70,7 @@ for (const chain of CHAINS) {
       });
     }
   } catch (e) { errors.push(`${chain}:${e.message}`); if (String(e.message).includes('429')) cooldown[chain] = now + 1800000; }
-  await new Promise(r => setTimeout(r, 250));
+  await new Promise(r => setTimeout(r, 1200));
 }
 
 const qualified = all.filter(x => x.status === 'eligible').sort((a, b) => b.score - a.score);
@@ -89,15 +93,26 @@ fs.writeFileSync(OUT, JSON.stringify(result, null, 2));
 // Optional Telegram push: only fresh qualified candidates
 if (fresh.length && process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) {
   const lines = [`【扫链】${fresh.length} 个新候选`, ...fresh.slice(0, 3).map(x => `${x.chain} ${x.symbol} ${x.pool} 换手${x.turnover?.toFixed(1)} 池龄${x.age_h?.toFixed(0)}h 涨跌${x.chg24h?.toFixed(1)}% ${x.link}`)];
-  await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
-    method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ chat_id: process.env.TELEGRAM_CHAT_ID, text: lines.join('\n'), disable_web_page_preview: true }),
-    signal: AbortSignal.timeout(8000)
-  }).catch(() => {});
+  try {
+    const r = await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ chat_id: process.env.TELEGRAM_CHAT_ID, text: lines.join('\n'), disable_web_page_preview: true }),
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!r.ok) console.error('telegram_failed', r.status, (await r.text()).slice(0, 200));
+  } catch (e) { console.error('telegram_error', String(e.message)); }
 }
 
+if (fresh.length && process.env.CUE_WEBHOOK_URL) {
+  const payload = { type: 'candidate_scan', scanned_at: result.scanned_at, source: 'server_scanner', candidates: fresh.slice(0, 3).map(x => ({ ...x, pool_full: x.address })) };
+  try {
+    const r = await fetch(process.env.CUE_WEBHOOK_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(8000) });
+    if (!r.ok) console.error('cue_webhook_failed', r.status);
+  } catch (e) { console.error('cue_webhook_error', String(e.message)); }
+}
 for (const x of fresh) state.seen[x.chain + ':' + x.address] = { at: now, score: x.score };
 state.lastRun = now;
+state.cursor = (cursor + BATCH) % CHAINS.length;
 state.cooldown = cooldown;
 // keep state bounded
 const entries = Object.entries(state.seen).sort((a, b) => b[1].at - a[1].at).slice(0, 500);

@@ -1,0 +1,11 @@
+[Unit]
+Description=Run LP healthcheck every 5 minutes
+
+[Timer]
+OnBootSec=120
+OnUnitActiveSec=300
+AccuracySec=30
+Unit=lp-healthcheck.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,114 @@
+#!/usr/bin/env node
+// lpexec — 受限 LP 执行包装层。v1 只允许 preview + 两段式 execute。
+// 依赖：baw (Binance Agentic Wallet CLI)，已在本机配对。
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+const BAW = process.env.BAW_BIN || '/usr/local/bin/baw';
+const DIR = process.env.LPEXEC_DIR || '/var/log/lp-exec';
+const INTENTS = path.join(DIR, 'intents');
+const TTL_MS = 10 * 60 * 1000;
+const TOKENS = {
+  USDT: '0x55d398326f99059ff775485246999027b3197955',
+  BTW: '0x444045b0ee1ee319a660a5e3d604ca0ffa35acaa',
+  BNB: '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'
+};
+const MAX_AMOUNT = 1;       // 测试期单笔上限 1 USDT
+const MAX_SLIP_BPS = 50;    // 0.5%
+const MAX_RANGE = 30;       // ±30%
+const MAX_LIMIT = 1000;     // 钱包日限额高于此值拒绝执行
+
+const die = (m, code = 1) => { console.error(m); process.exit(code); };
+const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+function baw(args) {
+  try {
+    const out = execFileSync(BAW, [...args, '--json'], { encoding: 'utf8', timeout: 60000 });
+    return { code: 0, json: JSON.parse(out) };
+  } catch (e) {
+    const out = (e.stdout || '').toString();
+    let json = null; try { json = JSON.parse(out); } catch {}
+    return { code: e.status ?? 1, json, raw: out || String(e.message) };
+  }
+}
+function settings() {
+  const r = baw(['wallet', 'settings']);
+  return r.json?.data || null;
+}
+function parse(argv) {
+  const o = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a.startsWith('--')) {
+      const k = a.slice(2);
+      const v = argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[++i] : true;
+      o[k] = v;
+    }
+  }
+  return o;
+}
+function need(o, keys) { for (const k of keys) if (o[k] === undefined) die(`missing --${k}`); }
+
+function preview(actionArg, o) {
+  const action = ({ add: 'lp-add', remove: 'lp-remove', claim: 'claim' })[actionArg];
+  if (!action) die(`unsupported action: ${actionArg}`);
+  const token = String(o.token || 'USDT').toUpperCase();
+  if (!TOKENS[token]) die(`token not allowed: ${token}`);
+  const amount = Number(o.amount);
+  if (!(amount > 0) || amount > MAX_AMOUNT) die(`amount must be >0 and <= ${MAX_AMOUNT}`);
+  const slip = Number(o['slippage-bps'] || 50);
+  if (!(slip >= 1 && slip <= MAX_SLIP_BPS)) die(`slippage-bps must be 1..${MAX_SLIP_BPS}`);
+  const range = o['price-range'] === undefined ? null : Number(o['price-range']);
+  if (range !== null && (!(range > 0) || range > MAX_RANGE)) die(`price-range must be 0..${MAX_RANGE}`);
+  need(o, ['nft', 'investment']);
+  const args = ['defi', 'preview', '--action', action, '--investmentId', o.investment, '--binanceChainId', '56', '--gasLevel', 'MEDIUM'];
+  if (action === 'lp-add') {
+    if (!o.nft) die('lp-add needs --nft for top-up (v1 only supports top-up)');
+    args.push('--nftId', o.nft, '--tokenAddress', TOKENS[token], '--amount', String(amount));
+    if (range !== null) args.push('--priceRange', String(range));
+  } else if (action === 'lp-remove') {
+    args.push('--nftId', o.nft, '--ratio', String(Number(o.ratio || 1)));
+  } else if (action === 'claim') {
+    args.push('--claimType', 'LP_FEE', '--nftId', o.nft);
+  } else die(`unsupported action: ${action}`);
+  args.push('--slippageBps', String(slip));
+  const r = baw(args);
+  if (!r.json?.success) die(`preview failed: ${JSON.stringify(r.json?.error || r.raw).slice(0, 300)}`);
+  const base = { version: 1, action, params: o, preview: r.json.data, created_at: new Date().toISOString(), expires_at: new Date(Date.now() + TTL_MS).toISOString() };
+  const hash = sha(JSON.stringify(base));
+  const intent = { ...base, hash };
+  fs.mkdirSync(INTENTS, { recursive: true });
+  fs.writeFileSync(path.join(INTENTS, `${hash}.json`), JSON.stringify(intent, null, 2));
+  console.log(JSON.stringify({ ok: true, hash, intent: path.join(INTENTS, `${hash}.json`), preview: r.json.data }, null, 2));
+}
+
+function execute(o) {
+  need(o, ['intent', 'confirm']);
+  const intent = JSON.parse(fs.readFileSync(o.intent, 'utf8'));
+  if (intent.hash !== sha(JSON.stringify({ version: intent.version, action: intent.action, params: intent.params, preview: intent.preview, created_at: intent.created_at, expires_at: intent.expires_at }))) die('intent hash mismatch');
+  if (Date.now() > Date.parse(intent.expires_at)) die('intent expired');
+  if (!String(o.confirm).toLowerCase().startsWith(intent.hash.slice(0, 8))) die('confirm token mismatch (use first 8 of hash)');
+  const s = settings();
+  const limit = Number(s?.dailyLimit ?? 0);
+  if (limit > MAX_LIMIT) die(`wallet daily limit ${limit} > ${MAX_LIMIT}; lower it in Binance App first`);
+  const p = intent.params;
+  const token = String(p.token || 'USDT').toUpperCase();
+  const args = ['defi', intent.action === 'lp-add' ? 'lp-add' : intent.action === 'lp-remove' ? 'lp-remove' : 'claim'];
+  args.push('--investmentId', p.investment, '--binanceChainId', '56', '--gasLevel', 'MEDIUM');
+  if (intent.action === 'lp-add') args.push('--nftId', p.nft, '--tokenAddress', TOKENS[token], '--amount', String(p.amount), '--slippageBps', String(p['slippage-bps'] || 50));
+  if (intent.action === 'lp-remove') args.push('--nftId', p.nft, '--ratio', String(Number(p.ratio || 1)), '--slippageBps', String(p['slippage-bps'] || 50));
+  if (intent.action === 'claim') args.push('--claimType', 'LP_FEE', '--nftId', p.nft);
+  if (o.approve === true) args.push('--force');
+  const r = baw(args);
+  fs.mkdirSync(path.join(DIR, 'receipts'), { recursive: true });
+  fs.writeFileSync(path.join(DIR, 'receipts', `${intent.hash.slice(0, 12)}-${Date.now()}.json`), JSON.stringify({ intent, result: r }, null, 2));
+  console.log(JSON.stringify({ action: intent.action, exit: r.code, result: r.json || r.raw }, null, 2));
+  if (r.code === 2 || r.json?.confirming) console.error('CONFIRMING: 已提交待确认；在 Binance App 确认后，用 --approve 重跑同一 intent。');
+}
+
+const args = process.argv.slice(2);
+const cmd = args[0];
+if (cmd === 'preview') preview(args[1], parse(args.slice(2)));
+else if (cmd === 'execute') execute(parse(args.slice(1)));
+else die('usage: lpexec preview <add|remove|claim> ... | lpexec execute --intent FILE --confirm HASH8 [--approve]');
