@@ -47,8 +47,10 @@ function score(pool) {
 
 const errors = [];
 const state = loadState();
+const cooldown = state.cooldown || {};
 const all = [];
 for (const chain of CHAINS) {
+  if (cooldown[chain] && cooldown[chain] > now) { errors.push(`${chain}:cooldown`); continue; }
   try {
     const pools = await get(chain);
     for (const p of pools) {
@@ -63,7 +65,7 @@ for (const chain of CHAINS) {
         link: `https://www.geckoterminal.com/${chain}/pools/${address}`
       });
     }
-  } catch (e) { errors.push(`${chain}:${e.message}`); }
+  } catch (e) { errors.push(`${chain}:${e.message}`); if (String(e.message).includes('429')) cooldown[chain] = now + 1800000; }
   await new Promise(r => setTimeout(r, 250));
 }
 
@@ -96,6 +98,7 @@ if (fresh.length && process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_
 
 for (const x of fresh) state.seen[x.chain + ':' + x.address] = { at: now, score: x.score };
 state.lastRun = now;
+state.cooldown = cooldown;
 // keep state bounded
 const entries = Object.entries(state.seen).sort((a, b) => b[1].at - a[1].at).slice(0, 500);
 state.seen = Object.fromEntries(entries);
