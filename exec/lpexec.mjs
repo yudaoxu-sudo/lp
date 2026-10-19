@@ -55,8 +55,15 @@ function preview(actionArg, o) {
   if (!action) die(`unsupported action: ${actionArg}`);
   const token = String(o.token || 'USDT').toUpperCase();
   if (!TOKENS[token]) die(`token not allowed: ${token}`);
-  const amount = Number(o.amount);
-  if (!(amount > 0) || amount > MAX_AMOUNT) die(`amount must be >0 and <= ${MAX_AMOUNT}`);
+  let amount = null;
+  if (action === 'lp-add') {
+    amount = Number(o.amount);
+    if (!(amount > 0) || amount > MAX_AMOUNT) die(`amount must be >0 and <= ${MAX_AMOUNT}`);
+  }
+  if (action === 'lp-remove') {
+    const ratio = Number(o.ratio || 1);
+    if (!(ratio > 0 && ratio <= 1)) die('ratio must be 0..1');
+  }
   const slip = Number(o['slippage-bps'] || 50);
   if (!(slip >= 1 && slip <= MAX_SLIP_BPS)) die(`slippage-bps must be 1..${MAX_SLIP_BPS}`);
   const range = o['price-range'] === undefined ? null : Number(o['price-range']);
