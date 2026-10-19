@@ -96,3 +96,13 @@ node /opt/lp-exec/lpexec.mjs execute --intent /var/log/lp-exec/intents/<hash>.js
 - 私钥不在服务器：Binance 用 MPC 会话（`/root/.baw/session.json`），OKX 用 TEE 会话
 - 钱包日限额建议调到 200；当前 50,000（余额小，暂时接受）
 - 端口只开 22；部署稳定后关闭密码登录
+
+## 自动领手续费
+
+- 定时：每天 09:00 / 21:00（`/etc/cron.d/lp-autoclaim`）
+- 脚本：`/opt/lp-scripts/autoclaim.sh`
+- 阈值：未领手续费 ≥ **$0.50**，且 gas ≤ 手续费的 **20%**
+- 频率：每天最多一次；只 claim，不撤池/不加池
+- 日志：`/var/log/lp-exec/autoclaim.log`
+- 成功会发 Telegram「自动领费」+ txHash
+- 关掉：`rm /etc/cron.d/lp-autoclaim`
