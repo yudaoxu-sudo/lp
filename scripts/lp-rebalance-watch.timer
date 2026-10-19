@@ -1,0 +1,11 @@
+[Unit]
+Description=Check LP range every 5 minutes
+
+[Timer]
+OnBootSec=180
+OnUnitActiveSec=300
+AccuracySec=30
+Unit=lp-rebalance-watch.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,8 @@
+[Unit]
+Description=LP out-of-range rebalance plan watcher
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/opt/lp-scripts/rebalance-watch.sh

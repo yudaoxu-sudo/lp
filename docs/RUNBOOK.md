@@ -106,3 +106,14 @@ node /opt/lp-exec/lpexec.mjs execute --intent /var/log/lp-exec/intents/<hash>.js
 - 日志：`/var/log/lp-exec/autoclaim.log`
 - 成功会发 Telegram「自动领费」+ txHash
 - 关掉：`rm /etc/cron.d/lp-autoclaim`
+
+## 越界自动重开计划
+
+- `lp-rebalance-watch.timer` 每 5 分钟检查一次仓位状态
+- 状态为 `out_of_range` 时自动运行 `lpexec plan-rebalance`，生成：
+  - 全撤预览（预计回收多少 USDT/BTW）
+  - 下一条加池命令模板
+- 计划发 Telegram + Cue webhook，**不自动执行链上操作**
+- 计划文件：`/var/log/lp-exec/plans/rebalance-*.json`
+- 同一仓位 6 小时内只生成一次，避免刷屏
+- 测试：`SAMPLE_OVERRIDE=/tmp/fake-sample.jsonl DRY_RUN=1 /opt/lp-scripts/rebalance-watch.sh`
