@@ -18,6 +18,9 @@ node lpexec.mjs preview add --investment <investmentId> --amount 0.05 --price-ra
 node lpexec.mjs preview remove --nft 2846725 --investment <investmentId> --ratio 0.5
 node lpexec.mjs preview claim --nft 2846725 --investment <investmentId>
 
+# 越界重开计划：预览全撤 + 预期回收 + 下一条加池命令（不执行）
+node lpexec.mjs plan-rebalance --nft 2846725 --investment <investmentId> --price-range 10
+
 # 执行（intent 文件 + hash 前 8 位）
 node lpexec.mjs execute --intent /var/log/lp-exec/intents/<hash>.json --confirm <hash8>
 

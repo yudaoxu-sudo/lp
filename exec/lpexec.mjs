@@ -123,6 +123,24 @@ function execute(o) {
   if (r.code === 2 || r.json?.confirming) console.error('CONFIRMING: 已提交待确认；在 Binance App 确认后，用 --approve 重跑同一 intent。');
 }
 
+function planRebalance(o) {
+  need(o, ['nft', 'investment']);
+  const range = Number(o['price-range'] || 10);
+  const slip = Number(o['slippage-bps'] || 50);
+  if (!(range > 0 && range <= MAX_RANGE)) die(`price-range must be 0..${MAX_RANGE}`);
+  const r = baw(['defi', 'preview', '--action', 'lp-remove', '--investmentId', o.investment, '--nftId', o.nft, '--ratio', '1', '--binanceChainId', '56', '--gasLevel', 'MEDIUM', '--slippageBps', String(slip)]);
+  if (!r.json?.success) die(`remove preview failed: ${JSON.stringify(r.json?.error || r.raw).slice(0, 200)}`);
+  const changes = r.json.data.balanceChange || [];
+  const usdt = (changes.find(x => x.tokenSymbol === 'USDT') || {}).amount || null;
+  const btw = (changes.find(x => x.tokenSymbol === 'BTW') || {}).amount || null;
+  const addCmd = `node lpexec.mjs preview add --investment ${o.investment} --amount ${usdt} --price-range ${range} --slippage-bps ${slip}`;
+  const plan = { created_at: new Date().toISOString(), nft: o.nft, range_pct: range, remove_preview: r.json.data, expected: { usdt, btw }, next_add_command: addCmd };
+  const dir = path.join(DIR, 'plans'); fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `rebalance-${Date.now()}.json`);
+  fs.writeFileSync(file, JSON.stringify(plan, null, 2));
+  console.log(JSON.stringify({ ok: true, plan: file, expected: plan.expected, next_add_command: addCmd }, null, 2));
+}
+
 function status() {
   const p = baw(['defi', 'position', '--binanceChainId', '56']);
   if (!p.json?.success) die(`position failed: ${JSON.stringify(p.json?.error || p.raw).slice(0, 200)}`);
@@ -142,4 +160,5 @@ const cmd = args[0];
 if (cmd === 'preview') preview(args[1], parse(args.slice(2)));
 else if (cmd === 'execute') execute(parse(args.slice(1)));
 else if (cmd === 'status') status();
+else if (cmd === 'plan-rebalance') planRebalance(parse(args.slice(1)));
 else die('usage: lpexec preview <add|remove|claim> ... | lpexec execute --intent FILE --confirm HASH8 [--approve]');
