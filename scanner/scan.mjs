@@ -76,7 +76,7 @@ for (const chain of batch) {
 const qualified = all.filter(x => x.status === 'eligible').sort((a, b) => b.score - a.score);
 const fresh = qualified.filter(x => {
   const prev = state.seen[x.chain + ':' + x.address];
-  return !prev || (now - prev.at > 6 * 3600000) || Math.abs((prev.score || 0) - x.score) >= 10;
+  return !prev || (now - prev.at > 6 * 3600000) || (x.score - (prev.score || 0) >= 10);
 });
 
 const result = {
@@ -92,7 +92,7 @@ fs.writeFileSync(OUT, JSON.stringify(result, null, 2));
 
 // Optional Telegram push: only fresh qualified candidates
 if (fresh.length && process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) {
-  const lines = [`【扫链】${fresh.length} 个新候选`, ...fresh.slice(0, 3).map(x => `${x.chain} ${x.symbol} ${x.pool} 换手${x.turnover?.toFixed(1)} 池龄${x.age_h?.toFixed(0)}h 涨跌${x.chg24h?.toFixed(1)}% ${x.link}`)];
+  const lines = [`【扫链】${fresh.length} 个新候选`, ...fresh.slice(0, 3).map(x => `${x.chain} ${x.symbol} ${x.pool} 换手${x.turnover?.toFixed(1)} 池龄${x.age_h?.toFixed(0)}h 涨跌${x.chg24h?.toFixed(1)}% 流动性$${((x.liq||0)/1000).toFixed(0)}K 成交$${((x.vol24h||0)/1000).toFixed(0)}K ${x.link}`)];
   try {
     const r = await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
       method: 'POST', headers: { 'content-type': 'application/json' },

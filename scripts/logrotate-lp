@@ -15,3 +15,13 @@
   notifempty
   su root root
 }
+
+/var/log/lp-okx-monitor/*.jsonl {
+  daily
+  rotate 14
+  compress
+  missingok
+  notifempty
+  copytruncate
+  su lpmon lpmon
+}

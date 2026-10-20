@@ -1,0 +1,22 @@
+[Unit]
+Description=OKX wallet PancakeSwap V3 LP monitor
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=lpmon
+Group=lpmon
+Environment=OKX_MONITOR_CONFIG=/etc/lp-okx-monitor/config.json
+ExecStart=/usr/bin/python3 /opt/lp-okx-monitor/okx-monitor.py
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/lp-okx-monitor /var/log/lp-okx-monitor
+MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target
