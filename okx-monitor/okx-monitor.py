@@ -41,11 +41,13 @@ def tg(text):
         req = urllib.request.Request(f"https://api.telegram.org/bot{tok}/sendMessage",
             data=json.dumps({"chat_id": chat, "text": text, "disable_web_page_preview": True}).encode(),
             headers={"content-type": "application/json"})
-        urllib.request.urlopen(req, timeout=8).read()
+        body = json.load(urllib.request.urlopen(req, timeout=8))
+        if not body.get("ok"): print("telegram_api_error", body, file=sys.stderr)
+        else: print("telegram_sent", body.get("result", {}).get("message_id"), file=sys.stderr)
     except Exception as e:
         print("telegram_error", e, file=sys.stderr)
 
-def once():
+def once(force=False):
     ticks = []
     for u in RPCS:
         try:
@@ -94,12 +96,13 @@ def once():
     changed = prev != status
     moved = last_price is not None and abs(price - last_price) / last_price * 100 >= MOVE
     near = status == "inside" and (tick - lo < (hi - lo) * 0.1 or hi - tick < (hi - lo) * 0.1)
-    if changed or moved or near or st.get("failures", 0) >= 3:
+    if changed or moved or near or force or st.get("failures", 0) >= 3:
         why = []
         if changed: why.append(f"状态 {prev or '-'} → {status}")
         if moved: why.append(f"价格 {last_price:.6f} → {price:.6f}")
         if near: why.append("接近区间边界")
         if st.get("failures", 0) >= 3: why.append("读取恢复")
+        if force and not why: why.append("当前状态")
         pair = cfg.get("pair", "LP")
         entry = float(cfg.get("entry_price", 0) or 0)
         pnl = (price / entry - 1) * 100 if entry > 0 else 0.0
@@ -115,6 +118,8 @@ if "--test" in sys.argv:
     p = cfg.get("pair", "LP"); e = float(cfg.get("entry_price", 0) or 0)
     tg(f"【OKX LP】{p} 通道测试\n价格 $0.004400（入场 ${e:.6f}）")
     sys.exit(0)
+if "--notify-status" in sys.argv:
+    sys.exit(once(force=True))
 if "--once" in sys.argv:
     sys.exit(once())
 while True:
