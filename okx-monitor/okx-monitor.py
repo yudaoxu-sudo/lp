@@ -107,7 +107,17 @@ def once(force=False):
         entry = float(cfg.get("entry_price", 0) or 0)
         pnl = (price / entry - 1) * 100 if entry > 0 else 0.0
         pnl_txt = f"（入场 ${entry:.6f}，{pnl:+.1f}%）" if entry > 0 else ""
-        tg(f"【OKX LP】{pair} · " + "；".join(why) + f"\n价格 ${price:.6f}{pnl_txt}，tick {tick}，区间 {lo}–{hi}\n持仓 {a0:.4f} USDT + {a1:.2f} GSTOCK，约 ${value:.2f}")
+        p_lo = 1.0001 ** (-lo); p_hi = 1.0001 ** (-hi)
+        lines = [f"【LP 监控】{pair} · " + "；".join(why)]
+        lines.append(f"价格 ${price:.6f}{pnl_txt}（tick {tick}）")
+        lines.append(f"区间 ${min(p_lo, p_hi):.6f} – ${max(p_lo, p_hi):.6f}")
+        vline = f"仓位 {a0:.4f} USDT + {a1:.2f} GSTOCK = ${value:.2f}"
+        ev = float(cfg.get("entry_value_usd", 0) or 0)
+        if ev > 0: vline += f"（入场 ${ev:.2f}，{(value/ev-1)*100:+.1f}%）"
+        lines.append(vline)
+        lines.append(f"状态 {status}")
+        lines.append(f"时间 {now}")
+        tg("\n".join(lines))
         st["last_alert_price"] = price
     st.update({"status": status, "tick": tick, "last_success": now, "failures": 0, "failure_alerted": False})
     save_state(st)
@@ -116,7 +126,7 @@ def once(force=False):
 
 if "--test" in sys.argv:
     p = cfg.get("pair", "LP"); e = float(cfg.get("entry_price", 0) or 0)
-    tg(f"【OKX LP】{p} 通道测试\n价格 $0.004400（入场 ${e:.6f}）")
+    tg(f"【LP 监控】{p} · 通道测试\n状态 inside\n时间 {datetime.datetime.now(datetime.timezone.utc).isoformat()}")
     sys.exit(0)
 if "--notify-status" in sys.argv:
     sys.exit(once(force=True))
