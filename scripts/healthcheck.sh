@@ -15,6 +15,7 @@ failed=$(systemctl list-units --type=service --state=failed --no-legend "lp-moni
 [ "$failed" -eq 0 ] || problems+=("有 lp-monitor@ 实例处于 failed")
 systemctl is-active --quiet lp-scan.timer || problems+=("lp-scan.timer 未运行")
 systemctl is-active --quiet lp-okx-monitor || problems+=("lp-okx-monitor 未运行")
+systemctl is-active --quiet lp-value.timer || problems+=("lp-value.timer 未运行")
 find /var/log/lp-okx-monitor -name "samples.jsonl" -mmin -5 2>/dev/null | grep -q . || problems+=("OKX LP 监控 5 分钟无新样本")
 now=$(date +%s)
 last=$(python3 -c "import json;print(json.load(open('$STATE')).get('last_success_at') or '')" 2>/dev/null || true)
