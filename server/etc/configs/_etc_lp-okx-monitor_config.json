@@ -12,5 +12,7 @@
   "telegram_bot_token": "REDACTED",
   "telegram_chat_id": "REDACTED",
   "state_file": "/var/lib/lp-okx-monitor/state.json",
-  "log_file": "/var/log/lp-okx-monitor/samples.jsonl"
+  "log_file": "/var/log/lp-okx-monitor/samples.jsonl",
+  "pair": "GSTOCK/USDT",
+  "entry_price": 0.0044
 }

@@ -199,8 +199,16 @@ function loadConfig() {
 async function sendTelegram(cfg, event) {
   const names = { initial_state: '初始状态', state_changed: '状态变化', near_boundary: '接近区间边界', out_of_range: '越出区间', position_changed: '仓位变化', price_move_ge_5pct: '价格变动≥5%', consecutive_3_failures: '连续读取失败', recovered: '已恢复', test: '通道测试' };
   const rs = (event.reasons || []).map(r => names[r] || r).join('、') || '告警';
-  const lines = [`【LP 监控】${rs}`];
-  if (Number.isFinite(Number(event.price_token1_per_token0)) && Number(event.price_token1_per_token0) > 0) lines.push(`价格 $${Number(event.price_token1_per_token0).toFixed(4)}（tick ${event.tick}）`);
+  const pair = cfg.pair || (cfg.token_id ? `NFT #${cfg.token_id}` : 'LP');
+  const lines = [`【LP 监控】${pair} · ${rs}`];
+  if (Number.isFinite(Number(event.price_token1_per_token0)) && Number(event.price_token1_per_token0) > 0) {
+    const price = Number(event.price_token1_per_token0);
+    const entry = Number(cfg.entry_price);
+    let line = `价格 $${price.toFixed(4)}`;
+    if (entry > 0) line += `（入场 $${entry.toFixed(4)}，${((price / entry - 1) * 100).toFixed(1)}%）`;
+    line += `（tick ${event.tick}）`;
+    lines.push(line);
+  }
   if (Number.isFinite(Number(event.lower_price_token1_per_token0)) && Number(event.lower_price_token1_per_token0) > 0) lines.push(`区间 $${Number(event.lower_price_token1_per_token0).toFixed(4)} – $${Number(event.upper_price_token1_per_token0).toFixed(4)}`);
   if (event.status) lines.push(`状态 ${event.status}`);
   if (event.error) lines.push(`错误 ${String(event.error).slice(0, 160)}`);
