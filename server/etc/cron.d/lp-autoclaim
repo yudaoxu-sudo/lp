@@ -1,0 +1,1 @@
+0 9,21 * * * root /opt/lp-scripts/autoclaim.sh >> /var/log/lp-exec/autoclaim.log 2>&1

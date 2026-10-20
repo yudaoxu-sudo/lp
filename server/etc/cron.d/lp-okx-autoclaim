@@ -1,0 +1,1 @@
+30 9,21 * * * root /usr/bin/python3 /opt/lp-okx-monitor/okx-autoclaim.py >> /var/log/lp-okx-autoclaim/claim.log 2>&1

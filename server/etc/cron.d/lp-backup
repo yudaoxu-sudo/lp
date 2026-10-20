@@ -1,0 +1,1 @@
+10 3 * * * root /opt/lp-scripts/backup.sh /var/backups/lp >/var/log/lp-backup.log 2>&1

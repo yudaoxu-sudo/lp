@@ -1,0 +1,8 @@
+[Unit]
+Description=LP local healthcheck
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/opt/lp-scripts/healthcheck.sh

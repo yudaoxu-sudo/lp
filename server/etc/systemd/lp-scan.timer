@@ -1,0 +1,11 @@
+[Unit]
+Description=Run LP scanner every 5 minutes
+
+[Timer]
+OnBootSec=60
+OnUnitActiveSec=600
+AccuracySec=15
+Unit=lp-scan.service
+
+[Install]
+WantedBy=timers.target
