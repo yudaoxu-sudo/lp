@@ -115,7 +115,8 @@ def once(force=False):
         ev = float(cfg.get("entry_value_usd", 0) or 0)
         if ev > 0: vline += f"（入场 ${ev:.2f}，{(value/ev-1)*100:+.1f}%）"
         lines.append(vline)
-        lines.append(f"状态 {status}")
+        zh = {"inside": "区间内", "below": "已跌破下界（出区间）", "above": "已涨破上界（出区间）"}
+        lines.append(f"状态 {zh.get(status, status)}")
         lines.append(f"时间 {now}")
         tg("\n".join(lines))
         st["last_alert_price"] = price

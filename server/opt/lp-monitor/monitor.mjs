@@ -236,7 +236,7 @@ async function sendTelegram(cfg, event) {
     if (entry > 0) line += `（入场 $${entry.toFixed(2)}，${((value / entry - 1) * 100).toFixed(1)}%）`;
     lines.push(line);
   }
-  if (event.status) lines.push(`状态 ${event.status}`);
+  if (event.status) { const zh = { inside: '区间内', near_lower: '接近下界', near_upper: '接近上界', below: '已跌破下界（出区间）', above: '已涨破上界（出区间）' }; lines.push(`状态 ${zh[event.status] || event.status}`); }
   if (event.error) lines.push(`错误 ${String(event.error).slice(0, 160)}`);
   lines.push(`时间 ${event.at || now()}`);
   const text = lines.join('\n').slice(0, 3900);
