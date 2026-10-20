@@ -34,7 +34,7 @@ node lpexec.mjs execute --intent ... --confirm ... --approve
 ## 硬限制
 
 - 单笔 `amount` ≤ **1 USDT**（测试期）
-- 滑点 ≤ **50 bps**（0.5%）
+- 滑点默认 **0.1%**（10 bps），上限 **1%**（100 bps）
 - 区间 ≤ **±30%**
 - 只允许 BSC（56）、代币 USDT/BTW/BNB
 - 钱包日限额 > 1000 时默认拒绝；`--accept-limit` 可显式放行（仅建议余额很小时用）

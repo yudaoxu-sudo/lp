@@ -16,7 +16,7 @@ const TOKENS = {
   BNB: '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'
 };
 const MAX_AMOUNT = 1;       // 测试期单笔上限 1 USDT
-const MAX_SLIP_BPS = 50;    // 0.5%
+const MAX_SLIP_BPS = 100;   // 1%
 const MAX_RANGE = 30;       // ±30%
 const MAX_LIMIT = 1000;     // 钱包日限额高于此值拒绝执行
 
@@ -64,7 +64,7 @@ function preview(actionArg, o) {
     const ratio = Number(o.ratio || 1);
     if (!(ratio > 0 && ratio <= 1)) die('ratio must be 0..1');
   }
-  const slip = Number(o['slippage-bps'] || 50);
+  const slip = Number(o['slippage-bps'] || 10);
   if (!(slip >= 1 && slip <= MAX_SLIP_BPS)) die(`slippage-bps must be 1..${MAX_SLIP_BPS}`);
   const range = o['price-range'] === undefined ? null : Number(o['price-range']);
   if (range !== null && (!(range > 0) || range > MAX_RANGE)) die(`price-range must be 0..${MAX_RANGE}`);
@@ -110,10 +110,10 @@ function execute(o) {
   const args = ['defi', intent.action === 'lp-add' ? 'lp-add' : intent.action === 'lp-remove' ? 'lp-remove' : 'claim'];
   args.push('--investmentId', p.investment, '--binanceChainId', '56', '--gasLevel', 'MEDIUM');
   if (intent.action === 'lp-add') {
-    if (p.nft) args.push('--nftId', p.nft, '--tokenAddress', TOKENS[token], '--amount', String(p.amount), '--slippageBps', String(p['slippage-bps'] || 50));
-    else args.push('--tokenAddress', TOKENS[token], '--amount', String(p.amount), '--priceRange', String(p['price-range']), '--slippageBps', String(p['slippage-bps'] || 50));
+    if (p.nft) args.push('--nftId', p.nft, '--tokenAddress', TOKENS[token], '--amount', String(p.amount), '--slippageBps', String(p['slippage-bps'] || 10));
+    else args.push('--tokenAddress', TOKENS[token], '--amount', String(p.amount), '--priceRange', String(p['price-range']), '--slippageBps', String(p['slippage-bps'] || 10));
   }
-  if (intent.action === 'lp-remove') args.push('--nftId', p.nft, '--ratio', String(Number(p.ratio || 1)), '--slippageBps', String(p['slippage-bps'] || 50));
+  if (intent.action === 'lp-remove') args.push('--nftId', p.nft, '--ratio', String(Number(p.ratio || 1)), '--slippageBps', String(p['slippage-bps'] || 10));
   if (intent.action === 'claim') args.push('--claimType', 'LP_FEE', '--nftId', p.nft);
   if (o.approve === true) args.push('--force');
   const r = baw(args);
@@ -126,7 +126,7 @@ function execute(o) {
 function planRebalance(o) {
   need(o, ['nft', 'investment']);
   const range = Number(o['price-range'] || 10);
-  const slip = Number(o['slippage-bps'] || 50);
+  const slip = Number(o['slippage-bps'] || 10);
   if (!(range > 0 && range <= MAX_RANGE)) die(`price-range must be 0..${MAX_RANGE}`);
   const r = baw(['defi', 'preview', '--action', 'lp-remove', '--investmentId', o.investment, '--nftId', o.nft, '--ratio', '1', '--binanceChainId', '56', '--gasLevel', 'MEDIUM', '--slippageBps', String(slip)]);
   if (!r.json?.success) die(`remove preview failed: ${JSON.stringify(r.json?.error || r.raw).slice(0, 200)}`);
