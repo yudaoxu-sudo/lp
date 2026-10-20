@@ -28,13 +28,14 @@
 ## 3. 自动备份（两层）
 
 1. **服务器本地**：每天 03:10，`/opt/lp-scripts/backup.sh` → `/var/backups/lp/*.tgz`（含 secret，仅 root）
-2. **GitHub**：Mac 上 `com.lp.github-backup`（launchd，每天 04:30）
-   - rsync 服务器 `/opt/lp-*`、`/etc/systemd/system/lp-*`、`/etc/cron.d/lp-*`
+2. **GitHub（服务器直连）**：`/opt/lp-scripts/github-backup.sh`，每天 **04:35**
+   - 服务器用 deploy key `lp-server-backup`（只对 `lp` 仓库有写权限）
+   - rsync `/opt/lp-*`、`/etc/systemd/system/lp-*`、`/etc/cron.d/lp-*`
    - 配置脱敏后写到 `server/etc/configs/`
    - 自动 commit + push 到 `git@github.com:yudaoxu-sudo/lp.git`
-   - 日志：`/tmp/lp-github-backup.log`
+   - 日志：`/var/log/lp-github-backup.log`
 
-> Mac 关机/睡眠时 GitHub 备份会跳过；服务器本地 tar 仍会跑。要完全脱离 Mac，可在服务器加 deploy key 后把脚本搬过去。
+> 不再依赖 Mac；Mac 上的 `com.lp.github-backup` 已停用。服务器本地 tar 仍保留 secret/state，GitHub 只存脱敏配置。
 
 ## 4. 换服务器（最小步骤）
 
