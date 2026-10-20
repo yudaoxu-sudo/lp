@@ -14,5 +14,6 @@
   "state_file": "/var/lib/lp-okx-monitor/state.json",
   "log_file": "/var/log/lp-okx-monitor/samples.jsonl",
   "pair": "GSTOCK/USDT",
-  "entry_price": 0.0044
+  "entry_price": 0.0044,
+  "entry_value_usd": 11.26
 }
