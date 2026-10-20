@@ -1,0 +1,16 @@
+{
+  "rpc_urls": [
+    "https://bsc-dataseed.bnbchain.org",
+    "https://bsc-dataseed.defibit.io",
+    "https://bsc-dataseed.ninicoin.io"
+  ],
+  "nft_manager": "0x46a15b0b27311cedf172ab29e4f4766fbe7f4364",
+  "pool": "0x7a907a283ef913eb25bee3afd110f687a3fb7eed",
+  "nft_id": "7688824",
+  "interval_seconds": 60,
+  "price_alert_percent": 5,
+  "telegram_bot_token": "REDACTED",
+  "telegram_chat_id": "REDACTED",
+  "state_file": "/var/lib/lp-okx-monitor/state.json",
+  "log_file": "/var/log/lp-okx-monitor/samples.jsonl"
+}
