@@ -22,5 +22,6 @@
   "log_dir": "/var/log/lp-monitor/2846725",
   "entry_usd": 9.6,
   "pair": "BTW/USDT",
-  "entry_price": 2.26
+  "entry_price": 2.26,
+  "entry_value_usd": 9.6
 }

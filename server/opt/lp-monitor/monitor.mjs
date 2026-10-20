@@ -210,6 +210,20 @@ async function sendTelegram(cfg, event) {
     lines.push(line);
   }
   if (Number.isFinite(Number(event.lower_price_token1_per_token0)) && Number(event.lower_price_token1_per_token0) > 0) lines.push(`区间 $${Number(event.lower_price_token1_per_token0).toFixed(4)} – $${Number(event.upper_price_token1_per_token0).toFixed(4)}`);
+  if (event.liquidity && Number(event.price_token1_per_token0) > 0) {
+    const L = Number(event.liquidity), lo = Number(event.tick_lower), hi = Number(event.tick_upper), t = Number(event.tick);
+    const sp = 1.0001 ** (t / 2), sl = 1.0001 ** (lo / 2), sh = 1.0001 ** (hi / 2);
+    let a0, a1;
+    if (t < lo) { a0 = L * (sh - sl) / (sl * sh); a1 = 0; }
+    else if (t >= hi) { a0 = 0; a1 = L * (sh - sl); }
+    else { a0 = L * (sh - sp) / (sp * sh); a1 = L * (sp - sl); }
+    a0 /= 10 ** Number(event.decimals0); a1 /= 10 ** Number(event.decimals1);
+    const value = a0 + a1 * Number(event.price_token1_per_token0);
+    const entry = Number(cfg.entry_value_usd);
+    let line = `仓位约 $${value.toFixed(2)}`;
+    if (entry > 0) line += `（入场 $${entry.toFixed(2)}，${((value / entry - 1) * 100).toFixed(1)}%）`;
+    lines.push(line);
+  }
   if (event.status) lines.push(`状态 ${event.status}`);
   if (event.error) lines.push(`错误 ${String(event.error).slice(0, 160)}`);
   lines.push(`时间 ${event.at || now()}`);
