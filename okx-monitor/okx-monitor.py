@@ -100,13 +100,21 @@ def once():
         if moved: why.append(f"价格 {last_price:.6f} → {price:.6f}")
         if near: why.append("接近区间边界")
         if st.get("failures", 0) >= 3: why.append("读取恢复")
-        tg("【OKX LP】" + "；".join(why) + f"\n价格 ${price:.6f}，tick {tick}，区间 {lo}–{hi}\n持仓 {a0:.4f} USDT + {a1:.2f} GSTOCK，约 ${value:.2f}")
+        pair = cfg.get("pair", "LP")
+        entry = float(cfg.get("entry_price", 0) or 0)
+        pnl = (price / entry - 1) * 100 if entry > 0 else 0.0
+        pnl_txt = f"（入场 ${entry:.6f}，{pnl:+.1f}%）" if entry > 0 else ""
+        tg(f"【OKX LP】{pair} · " + "；".join(why) + f"\n价格 ${price:.6f}{pnl_txt}，tick {tick}，区间 {lo}–{hi}\n持仓 {a0:.4f} USDT + {a1:.2f} GSTOCK，约 ${value:.2f}")
         st["last_alert_price"] = price
     st.update({"status": status, "tick": tick, "last_success": now, "failures": 0, "failure_alerted": False})
     save_state(st)
     print(json.dumps(rec))
     return 0
 
+if "--test" in sys.argv:
+    p = cfg.get("pair", "LP"); e = float(cfg.get("entry_price", 0) or 0)
+    tg(f"【OKX LP】{p} 通道测试\n价格 $0.004400（入场 ${e:.6f}）")
+    sys.exit(0)
 if "--once" in sys.argv:
     sys.exit(once())
 while True:
