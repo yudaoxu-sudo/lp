@@ -197,7 +197,7 @@ function loadConfig() {
   return cfg;
 }
 async function sendTelegram(cfg, event) {
-  const names = { initial_state: '初始状态', state_changed: '状态变化', near_boundary: '接近区间边界', out_of_range: '越出区间', position_changed: '仓位变化', price_move_ge_5pct: '价格变动≥5%', consecutive_3_failures: '连续读取失败', recovered: '已恢复', test: '通道测试' };
+  const names = { initial_state: '初始状态', state_changed: '状态变化', near_boundary: '接近区间边界', out_of_range: '越出区间', position_changed: '仓位变化', price_move_ge_5pct: '价格变动≥5%', consecutive_3_failures: '连续读取失败', recovered: '已恢复', status_report: '当前状态', test: '通道测试' };
   const rs = (event.reasons || []).map(r => names[r] || r).join('、') || '告警';
   const pair = cfg.pair || (cfg.token_id ? `NFT #${cfg.token_id}` : 'LP');
   const lines = [`【LP 监控】${pair} · ${rs}`];
@@ -210,7 +210,19 @@ async function sendTelegram(cfg, event) {
     lines.push(line);
   }
   if (Number.isFinite(Number(event.lower_price_token1_per_token0)) && Number(event.lower_price_token1_per_token0) > 0) lines.push(`区间 $${Number(event.lower_price_token1_per_token0).toFixed(4)} – $${Number(event.upper_price_token1_per_token0).toFixed(4)}`);
-  if (event.liquidity && Number(event.price_token1_per_token0) > 0) {
+  let valueShown = false;
+  try {
+    const vf = cfg.value_file || '/var/lib/lp-monitor/2846725/value.json';
+    const v = JSON.parse(fs.readFileSync(vf, 'utf8'));
+    if (Date.now() - Date.parse(v.at) < 300000 && Number(v.total_value_usd) > 0) {
+      const total = Number(v.total_value_usd) + Number(v.rewards_usd || 0);
+      const entry = Number(cfg.entry_value_usd);
+      let line = `仓位 $${Number(v.total_value_usd).toFixed(2)} + 未领 $${Number(v.rewards_usd || 0).toFixed(2)} = $${total.toFixed(2)}`;
+      if (entry > 0) line += `（入场 $${entry.toFixed(2)}，${((total / entry - 1) * 100).toFixed(1)}%）`;
+      lines.push(line); valueShown = true;
+    }
+  } catch {}
+  if (!valueShown && event.liquidity && Number(event.price_token1_per_token0) > 0) {
     const L = Number(event.liquidity), lo = Number(event.tick_lower), hi = Number(event.tick_upper), t = Number(event.tick);
     const sp = 1.0001 ** (t / 2), sl = 1.0001 ** (lo / 2), sh = 1.0001 ** (hi / 2);
     let a0, a1;
@@ -247,6 +259,12 @@ async function main() {
     const event = { at: now(), type: 'alert', simulated: true, token_id: cfg.token_id, reasons: ['state_changed', 'near_boundary'], previous_status: 'inside', status: 'near_lower', tick: -190, tick_lower: -200, tick_upper: -100, webhook_sent: false, note: 'Synthetic alert through local alert sink only; no chain state or production state changed' };
     append(path.join(cfg.log_dir, 'simulation.jsonl'), event);
     console.log(JSON.stringify(event)); return;
+  }
+  if (process.argv.includes('--notify-status')) {
+    const snap = await collect(cfg);
+    const ev = { ...snap, at: now(), reasons: ['status_report'], type: 'alert', simulated: false };
+    const mid = await sendTelegram(cfg, ev);
+    console.log(JSON.stringify({ ok: true, message_id: mid })); return;
   }
   if (process.argv.includes('--notify-test')) {
     const probe = { at: now(), reasons: ['test'], status: 'inside', tick: 0, note: 'channel test' };

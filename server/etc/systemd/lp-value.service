@@ -1,0 +1,8 @@
+[Unit]
+Description=Snapshot accurate LP position value from Binance API
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/opt/lp-scripts/value-snapshot.sh
