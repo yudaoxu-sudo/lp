@@ -99,14 +99,19 @@ def check(r, usd, pol=None, strict=False):
         if sec["is_proxy"]:
             warn("proxy", "代理合约，逻辑可升级")
 
-    if tvl < usd * pol["tvl_multiple"]:
-        fail("tvl", f"最大池 TVL {core.fmt_usd(tvl)} < 仓位 {pol['tvl_multiple']:.0f} 倍（{core.fmt_usd(usd * pol['tvl_multiple'])}）")
+    # 仓位大小由用户决定：TVL/成交/滑点只提示，不因仓位大而拒绝
+    if tvl <= 0:
+        fail("no_liquidity", "最大池 TVL 为 0，无法出场")
+    elif tvl < usd * pol["tvl_multiple"]:
+        warn("tvl", f"最大池 TVL {core.fmt_usd(tvl)} < 仓位 {pol['tvl_multiple']:.0f} 倍（{core.fmt_usd(usd * pol['tvl_multiple'])}），出场可能砸盘")
     turn = best.get("turnover")
     if turn is None or turn < pol["min_turnover"]:
-        fail("turnover", f"24h 成交/TVL = {turn if turn is not None else '-'} < {pol['min_turnover']}")
+        warn("turnover", f"24h 成交/TVL = {turn if turn is not None else '-'} < {pol['min_turnover']}，流动性偏弱")
     slip = r.get("sell_slippage_pct")
-    if slip is None or slip > pol["max_sell_slippage_pct"]:
-        fail("sell_slippage", f"跌到下沿卖出滑点 {slip}% > {pol['max_sell_slippage_pct']:.0f}%")
+    if slip is None:
+        warn("sell_slippage_unknown", "卖出滑点无法估算，需人工确认")
+    elif slip > pol["max_sell_slippage_pct"]:
+        warn("sell_slippage", f"跌到下沿卖出滑点 {slip}% > {pol['max_sell_slippage_pct']:.0f}%，建议分批")
     if (r.get("pool_count") or 0) <= 1:
         warn("single_pool", "只有 1 个池子：仓位减半")
     # 仓位由用户决定：不设上限，只保留硬风险拦截
