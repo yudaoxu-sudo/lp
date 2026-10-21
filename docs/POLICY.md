@@ -18,8 +18,8 @@
 2. 按“跌到下沿的币量”模拟卖出，滑点 >5% 拒绝
 3. 买卖税 >5% 拒绝，>10% 拉黑
 4. owner 未放弃 / 有 mint/blacklist 权限 → 拒绝
-5. 前 10 地址 >30% → 拒绝
-6. LP 未锁 / 团队无锁仓 → 拒绝
+5. 前 10 地址：只提示，不拦截；>50% 时限仓 $50
+6. LP 未锁：只提示，不拦截；仓位 ≤ TVL 的 1%
 7. 只有 1 个池子/1 条路由 → 仓位减半
 
 ## 建仓与继续追
@@ -73,7 +73,9 @@ exited → cooldown(6h) → candidate / blacklist(7d)
 - ✅ `ledger/ledger.py`：SQLite positions/snapshots/actions，每分钟写一次
 - ✅ `policy/policy-watch.py`：NetPnL 软/硬止损、出区间 30 分钟 P0/P1 告警
 - ✅ GSTOCK 已撤池（2026-10-21，tx `0x7599e4f6…`）
-- ⏳ depth/TVL、入场前 GoPlus/卖出模拟、lpexec 预览/幂等/死手开关、ExitHelper、30 天回测
+- ✅ `policy/pre-entry-check.py`：蜜罐/税/owner/黑名单/深度/滑点硬拦截；top10/LP 锁仓只提示并限仓
+- ✅ `lp-analyze`：币种 → 全池对比/安全/区间/滑点
+- ⏳ lpexec 预览/幂等/死手开关、ExitHelper、30 天回测（等 Opus 额度恢复继续）
 
 ## 参数
 

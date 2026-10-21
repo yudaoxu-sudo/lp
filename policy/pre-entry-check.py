@@ -23,13 +23,12 @@ POLICY = os.environ.get("LP_POLICY_FILE", "/etc/lp-policy/policy.json")
 DEFAULTS = {
     "max_tax_pct": 5.0,          # 买卖税 >5% 拒绝
     "blacklist_tax_pct": 10.0,   # >10% 拉黑
-    "warn_top10_pct": 30.0,      # 前 10 持仓 >30% 告警
-    "fail_top10_pct": 60.0,      # >60% 才拒绝
+    "warn_top10_pct": 30.0,      # 前 10 持仓 >30% 只做提示（meme 常态）
+    "cap_top10_pct": 50.0,       # >50% 时限制仓位
     "tvl_multiple": 50.0,        # TVL ≥ 仓位 50 倍
     "min_turnover": 1.0,         # 24h 成交 ≥ TVL
     "max_sell_slippage_pct": 5.0,
-    "warn_lp_locked_pct": 50.0,  # LP 锁仓 <50% 告警
-    "fail_lp_tvl_usd": 100000.0, # LP 未锁且 TVL < $100k 才拒绝
+    "warn_lp_locked_pct": 50.0,  # LP 锁仓 <50% 只做提示（V3 NFT 常态）
 }
 
 
@@ -88,18 +87,13 @@ def check(r, usd, pol=None, strict=False):
         if sec["is_blacklisted"]:
             fail("blacklist_function", "合约有黑名单功能")
         top10 = sec["top10_pct"]
-        if top10 > pol["fail_top10_pct"]:
-            fail("top10", f"前 10 持仓 {top10:.1f}% > {pol['fail_top10_pct']:.0f}%")
-        elif top10 > pol["warn_top10_pct"]:
-            warn("top10", f"前 10 持仓 {top10:.1f}% > {pol['warn_top10_pct']:.0f}%，集中度高")
+        if top10 > pol["warn_top10_pct"]:
+            warn("top10", f"前 10 持仓 {top10:.1f}%（meme/山寨常态，仅提示，不拦截）")
         lp = sec.get("lp_locked_pct")
         if lp is None:
-            warn("lp_lock_unknown", "LP 锁仓无数据（V3 NFT 常见），需人工确认")
+            warn("lp_lock_unknown", "LP 锁仓无数据（V3 NFT 常态），仅提示")
         elif lp < pol["warn_lp_locked_pct"]:
-            if tvl < pol["fail_lp_tvl_usd"]:
-                fail("lp_not_locked", f"LP 锁仓/销毁仅 {lp:.1f}% 且 TVL 只 {core.fmt_usd(tvl)}")
-            else:
-                warn("lp_not_locked", f"LP 锁仓/销毁仅 {lp:.1f}%，但 TVL {core.fmt_usd(tvl)} 较深")
+            warn("lp_not_locked", f"LP 锁仓/销毁 {lp:.1f}%（V3 NFT 常态，仅提示）")
         if not sec["is_open_source"]:
             fail("not_open_source", "合约未开源")
         if sec["is_proxy"]:
@@ -115,7 +109,17 @@ def check(r, usd, pol=None, strict=False):
         fail("sell_slippage", f"跌到下沿卖出滑点 {slip}% > {pol['max_sell_slippage_pct']:.0f}%")
     if (r.get("pool_count") or 0) <= 1:
         warn("single_pool", "只有 1 个池子：仓位减半")
-    return {"pass": (not fails) and (not strict or not warns), "reasons": fails, "warnings": warns, "blacklist": blacklist}
+    # 仓位上限：高集中度/未锁 LP 不拦，但限仓
+    cap = float(usd)
+    if sec and (sec.get("top10_pct") or 0) > pol["cap_top10_pct"]:
+        cap = min(cap, 50.0)
+    cap = min(cap, tvl * 0.02)
+    if sec and (sec.get("lp_locked_pct") or 0) < pol["warn_lp_locked_pct"]:
+        cap = min(cap, tvl * 0.01)
+    rec = {"max_usd": round(cap, 2), "requested_usd": usd,
+           "reason": "top10>50% 限 $50" if sec and (sec.get("top10_pct") or 0) > pol["cap_top10_pct"] else "TVL/流动性限制"}
+    return {"pass": (not fails) and (not strict or not warns), "reasons": fails, "warnings": warns,
+            "blacklist": blacklist, "recommended": rec}
 
 
 def run(chain, token, usd, pol=None, onchain_fee=True, strict=False):
@@ -126,6 +130,7 @@ def run(chain, token, usd, pol=None, onchain_fee=True, strict=False):
     return {
         "pass": res["pass"], "chain": r.get("chain", chain), "token": r.get("token") or token,
         "symbol": r.get("symbol"), "usd": usd, "reasons": res["reasons"], "warnings": res["warnings"],
+        "recommended": res.get("recommended"),
         "blacklist": res["blacklist"],
         "metrics": {"tvl_usd": ((r.get("pools") or [{}])[0]).get("tvl_usd"), "pool_count": r.get("pool_count"),
                     "our_share_pct": r.get("our_share_pct"), "sell_slippage_pct": r.get("sell_slippage_pct"),
@@ -153,6 +158,9 @@ def main(argv=None):
         lines = [f"【入场检查】{out['symbol'] or out['token']} @ {out['chain']} ${a.usd:.0f} · {head}"]
         lines += [f"  ✗ {x['msg']}" for x in out["reasons"]]
         lines += [f"  ! {x['msg']}" for x in out["warnings"]]
+        rec = out.get("recommended") or {}
+        if rec.get("max_usd") and rec["max_usd"] < a.usd:
+            lines.append(f"  建议仓位 ${rec['max_usd']:.2f}（请求 ${a.usd:.0f}，{rec.get('reason','')}）")
         if out["blacklist"]:
             lines.append("  ⛔ 建议拉黑")
         print("\n".join(lines), file=sys.stderr)
