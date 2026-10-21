@@ -1,0 +1,12 @@
+{
+  "soft_stop_pct": -10,
+  "hard_stop_pct": -18,
+  "out_confirm_min": 30,
+  "out_buffer_pct": 3,
+  "fee_apr_min": 15,
+  "tp_range_pos": 0.8,
+  "tp_partial_pct": 40,
+  "emergency_drop_24h": -25,
+  "emergency_tvl_drop_pct": -50,
+  "max_pool_share_pct": 2
+}
