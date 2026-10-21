@@ -33,7 +33,7 @@ def main():
     c.row_factory = sqlite3.Row
     rows = c.execute("""
         SELECT p.id,p.pair,p.category,p.entry_value_usd,p.status,p.closed_at,
-               s.at,s.status AS sstatus,s.value_usd,s.net_pnl_pct,s.out_minutes,s.tick
+               s.at,s.status AS sstatus,s.value_usd,s.net_pnl_pct,s.out_minutes,s.tick,s.tvl_usd,s.our_share_pct
         FROM positions p JOIN snapshots s ON s.position_id=p.id
         WHERE s.at=(SELECT MAX(s2.at) FROM snapshots s2 WHERE s2.position_id=p.id)
     """).fetchall()
@@ -50,6 +50,8 @@ def main():
             level, reason = "P1", "soft_stop"; action = "软止损：撤 50%，重新评估"
         elif status != "inside" and om >= float(pol.get("out_confirm_min", 30)):
             level, reason = "P1", "out_of_range_30m"; action = "出区间已超 30 分钟：撤池或重开区间"
+        elif (r["our_share_pct"] or 0) > float(pol.get("max_pool_share_pct", 2)):
+            level, reason = "P1", "pool_share_gt_2pct"; action = "仓位占池子 TVL 超过 2%：减仓，防退出滑点"
         if not level: continue
         key = f"{r['id']}:{level}:{reason}"
         last = st.get(key, 0)
@@ -62,7 +64,7 @@ def main():
         text = (f"【LP 风控】{level} · {r['pair']}\n"
                 f"状态 {zh}\n"
                 f"净值 ${v:.2f}" + (f"（入场 ${e:.2f}，{net:+.1f}%）" if e else "") + "\n"
-                f"出界 {om:.0f} 分钟\n"
+                f"出界 {om:.0f} 分钟\n" + (f"池子 TVL ${r['tvl_usd']:.0f}，占比 {r['our_share_pct']:.2f}%\n" if r["tvl_usd"] and r["our_share_pct"] is not None else "") +
                 f"建议 {action}\n"
                 f"时间 {r['at']}")
         cfg1 = load("/etc/lp-monitor/2846725.json", {}) or {}

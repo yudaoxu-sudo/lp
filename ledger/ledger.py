@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """LP ledger: normalize monitor samples into SQLite (positions/snapshots/actions)."""
-import sqlite3, json, os, glob, datetime, sys
+import sqlite3, json, os, glob, datetime, sys, urllib.request
 
 DB = os.environ.get("LP_LEDGER_DB", "/var/lib/lp-ledger/ledger.db")
 POLICY_DIR = os.environ.get("LP_POLICY_DIR", "/etc/lp-policy")
@@ -23,11 +23,60 @@ CREATE TABLE IF NOT EXISTS actions(
 );
 """
 
+# 新增字段（老库用 ALTER TABLE 无损补齐）
+EXTRA_COLUMNS = {
+    "positions": {"price_inverted": "INTEGER DEFAULT 0"},   # 1 = tick 上升代表 USD 价格下跌（USDT 为 token0）
+    "snapshots": {
+        "range_pos": "REAL",      # USD 价格在区间内的位置 0..1（<0 / >1 表示出界）
+        "price_status": "TEXT",   # 按 USD 价格归一：in_range / out_above / out_below
+        "out_pct": "REAL",        # 出界幅度 %（区间内为 0）
+        "fees_usd": "REAL",       # 未领手续费 USD（数据源有才写）
+        "vol24": "REAL", "chg24": "REAL",
+    },
+}
+
+def migrate(c):
+    for table, cols in EXTRA_COLUMNS.items():
+        have = {r[1] for r in c.execute(f"PRAGMA table_info({table})")}
+        for name, typ in cols.items():
+            if name not in have:
+                c.execute(f"ALTER TABLE {table} ADD COLUMN {name} {typ}")
+
 def conn():
     os.makedirs(os.path.dirname(DB), exist_ok=True)
     c = sqlite3.connect(DB, timeout=30)
     c.executescript(SCHEMA)
+    migrate(c)
     return c
+
+def range_metrics(tick, lo, hi, inverted=False):
+    """把 tick 位置归一成 USD 价格视角：返回 (range_pos, price_status, out_pct)。"""
+    if tick is None or lo is None or hi is None or hi <= lo:
+        return None, None, None
+    pos = (tick - lo) / (hi - lo)
+    if inverted:
+        pos = 1.0 - pos
+    if pos > 1:
+        beyond = (tick - hi) if not inverted else (lo - tick)
+        return pos, "out_above", (1.0001 ** abs(beyond) - 1) * 100
+    if pos < 0:
+        beyond = (lo - tick) if not inverted else (tick - hi)
+        return pos, "out_below", (1 - 1.0001 ** (-abs(beyond))) * 100
+    return pos, "in_range", 0.0
+
+def dexscreener(pool):
+    if not pool: return {}
+    try:
+        u = f"https://api.dexscreener.com/latest/dex/pairs/bsc/{pool}"
+        with urllib.request.urlopen(urllib.request.Request(u, headers={"user-agent":"lp-ledger/1.0"}), timeout=8) as r:
+            d = json.loads(r.read().decode())
+        p = (d.get("pairs") or [{}])[0]
+        chg = (p.get("priceChange") or {}).get("h24")
+        return {"tvl_usd": float((p.get("liquidity") or {}).get("usd") or 0) or None,
+                "vol24": float((p.get("volume") or {}).get("h24") or 0) or None,
+                "chg24": float(chg) if chg is not None else None}
+    except Exception:
+        return {}
 
 def load_json(p, default=None):
     try:
@@ -60,21 +109,30 @@ def out_minutes(rows, at, status):
         return 0.0
 
 def upsert(c, p):
-    c.execute("""INSERT INTO positions(id,chain,dex,nft,pair,category,entry_price,entry_value_usd,tick_lower,tick_upper,opened_at,status,closed_at)
-                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+    c.execute("""INSERT INTO positions(id,chain,dex,nft,pair,category,entry_price,entry_value_usd,tick_lower,tick_upper,opened_at,status,closed_at,price_inverted)
+                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                  ON CONFLICT(id) DO UPDATE SET pair=excluded.pair, category=excluded.category,
                    entry_price=excluded.entry_price, entry_value_usd=excluded.entry_value_usd,
                    tick_lower=excluded.tick_lower, tick_upper=excluded.tick_upper,
-                   status=excluded.status, closed_at=excluded.closed_at""",
+                   status=excluded.status, closed_at=excluded.closed_at, price_inverted=excluded.price_inverted""",
               (p["id"],p["chain"],p["dex"],p["nft"],p["pair"],p["category"],p["entry_price"],
-               p["entry_value_usd"],p["tick_lower"],p["tick_upper"],p.get("opened_at"),p["status"],p.get("closed_at")))
+               p["entry_value_usd"],p["tick_lower"],p["tick_upper"],p.get("opened_at"),p["status"],p.get("closed_at"),
+               1 if p.get("price_inverted") else 0))
+
+def enrich(s, p):
+    """按 USD 价格视角补齐区间字段。"""
+    rp, ps, op = range_metrics(s.get("tick"), p.get("tick_lower"), p.get("tick_upper"), p.get("price_inverted"))
+    s.setdefault("range_pos", rp); s.setdefault("price_status", ps); s.setdefault("out_pct", op)
+    return s
 
 def snapshot(c, s):
-    c.execute("""INSERT OR REPLACE INTO snapshots(at,position_id,status,tick,price,token0,token1,value_usd,net_pnl_pct,out_minutes,pool_liquidity,our_share_pct,tvl_usd)
-                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+    c.execute("""INSERT OR REPLACE INTO snapshots(at,position_id,status,tick,price,token0,token1,value_usd,net_pnl_pct,out_minutes,pool_liquidity,our_share_pct,tvl_usd,
+                   range_pos,price_status,out_pct,fees_usd,vol24,chg24)
+                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
               (s["at"],s["position_id"],s["status"],s.get("tick"),s.get("price"),s.get("token0"),
                s.get("token1"),s.get("value_usd"),s.get("net_pnl_pct"),s.get("out_minutes"),
-               s.get("pool_liquidity"),s.get("our_share_pct"),s.get("tvl_usd")))
+               s.get("pool_liquidity"),s.get("our_share_pct"),s.get("tvl_usd"),
+               s.get("range_pos"),s.get("price_status"),s.get("out_pct"),s.get("fees_usd"),s.get("vol24"),s.get("chg24")))
 
 def collect_binance():
     cfg = load_json("/etc/lp-monitor/2846725.json", {})
@@ -88,15 +146,18 @@ def collect_binance():
     entry = float(cfg.get("entry_value_usd") or 0) or None
     net = (value/entry - 1)*100 if value and entry else None
     om = out_minutes(rows, d["at"], d.get("status","inside"))
+    ds = dexscreener(d.get("pool"))
     p = {"id":"bsc:2846725","chain":"bsc","dex":"uniswap-v3","nft":str(cfg.get("token_id","2846725")),
          "pair":cfg.get("pair","BTW/USDT"),"category":"meme","entry_price":cfg.get("entry_price"),
          "entry_value_usd":entry,"tick_lower":d.get("tick_lower"),"tick_upper":d.get("tick_upper"),
-         "status":d.get("status","inside")}
+         "status":d.get("status","inside"),"price_inverted":False}  # BTW(0x44..) < USDT(0x55..)，token0=BTW，tick 上升=涨
     s = {"at":d["at"],"position_id":p["id"],"status":p.get("status"),"tick":d.get("tick"),
          "price":d.get("price_token1_per_token0"),"token0":None,"token1":None,"value_usd":value,
          "net_pnl_pct":net,"out_minutes":om,"pool_liquidity":d.get("liquidity"),
-         "our_share_pct":None,"tvl_usd":None}
-    return p, [s]
+         "our_share_pct":(value/ds["tvl_usd"]*100 if value and ds.get("tvl_usd") else None),
+         "tvl_usd":ds.get("tvl_usd"),"vol24":ds.get("vol24"),"chg24":ds.get("chg24"),
+         "fees_usd":(float(vf["fees_usd"]) if vf.get("fees_usd") is not None else None)}
+    return p, [enrich(s, p)]
 
 def collect_okx():
     cfg = load_json("/etc/lp-okx-monitor/config.json", {})
@@ -107,15 +168,17 @@ def collect_okx():
     value = float(d.get("value_usd") or 0) or None
     net = (value/entry - 1)*100 if value and entry else None
     om = out_minutes(rows, d["at"], d.get("status","inside"))
+    ds = dexscreener(cfg.get("pool"))
     p = {"id":"bsc:7688824","chain":"bsc","dex":"pancakeswap-v3","nft":str(cfg.get("nft_id","7688824")),
          "pair":cfg.get("pair","GSTOCK/USDT"),"category":"meme","entry_price":cfg.get("entry_price"),
          "entry_value_usd":entry,"tick_lower":d.get("tick_lower"),"tick_upper":d.get("tick_upper"),
-         "status":d.get("status","inside")}
+         "status":d.get("status","inside"),"price_inverted":True}  # USDT 是 token0，tick 上升=GSTOCK 跌
     s = {"at":d["at"],"position_id":p["id"],"status":p.get("status"),"tick":d.get("tick"),
          "price":d.get("price_usdt"),"token0":d.get("token0_usdt"),"token1":d.get("token1_gstock"),
          "value_usd":value,"net_pnl_pct":net,"out_minutes":om,"pool_liquidity":None,
-         "our_share_pct":None,"tvl_usd":None}
-    return p, [s]
+         "our_share_pct":(value/ds["tvl_usd"]*100 if value and ds.get("tvl_usd") else None),
+         "tvl_usd":ds.get("tvl_usd"),"vol24":ds.get("vol24"),"chg24":ds.get("chg24")}
+    return p, [enrich(s, p)]
 
 def main():
     c = conn()

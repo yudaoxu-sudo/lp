@@ -8,3 +8,5 @@ config.new.json
 .DS_Store
 __pycache__/
 *.pyc
+__pycache__/
+*.pyc
