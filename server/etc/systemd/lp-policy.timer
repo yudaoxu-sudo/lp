@@ -1,0 +1,11 @@
+[Unit]
+Description=LP policy watcher every minute
+
+[Timer]
+OnBootSec=45s
+OnUnitActiveSec=60s
+AccuracySec=5s
+Unit=lp-policy.service
+
+[Install]
+WantedBy=timers.target

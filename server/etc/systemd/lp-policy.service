@@ -1,0 +1,10 @@
+[Unit]
+Description=LP policy watcher
+After=network-online.target lp-ledger.service
+
+[Service]
+Type=oneshot
+Environment=LP_LEDGER_DB=/var/lib/lp-ledger/ledger.db
+Environment=LP_POLICY_FILE=/etc/lp-policy/policy.json
+Environment=LP_POLICY_STATE=/var/lib/lp-policy/state.json
+ExecStart=/usr/bin/python3 /opt/lp-policy/policy-watch.py

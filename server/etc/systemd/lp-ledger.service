@@ -1,0 +1,9 @@
+[Unit]
+Description=LP ledger snapshot
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=LP_LEDGER_DB=/var/lib/lp-ledger/ledger.db
+Environment=LP_POLICY_DIR=/etc/lp-policy
+ExecStart=/usr/bin/python3 /opt/lp-ledger/ledger.py
