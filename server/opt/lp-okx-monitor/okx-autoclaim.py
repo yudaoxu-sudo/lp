@@ -3,6 +3,7 @@
 import json, os, subprocess, sys, urllib.request, datetime
 
 CFG = os.environ.get("OKX_AUTOCLAIM_CONFIG", "/etc/lp-okx-autoclaim/config.json")
+BIN = os.environ.get("ONCHAINOS_BIN", "/root/.local/bin/onchainos")
 cfg = json.load(open(CFG))
 STATE = cfg.get("state_file", "/var/lib/lp-okx-autoclaim/state.json")
 LOG = cfg.get("log_file", "/var/log/lp-okx-autoclaim/claim.log")
@@ -73,10 +74,10 @@ def main():
     today = datetime.date.today().isoformat()
     if st.get("last_claim") == today:
         log("already claimed today"); return 0
-    c = run(["onchainos","defi","claim","--address",ADDR,"--chain","bsc","--reward-type","V3_FEE","--id",INV,"--token-id",str(NFT)])
+    c = run([BIN,"defi","claim","--address",ADDR,"--chain","bsc","--reward-type","V3_FEE","--id",INV,"--token-id",str(NFT)])
     if not c.get("ok"): log("claim calldata failed"); return 1
     call = c["data"]["dataList"][0]
-    args = ["onchainos","wallet","contract-call","--chain","bsc","--from",ADDR,"--to",call["to"],"--input-data",call["serializedData"]]
+    args = [BIN,"wallet","contract-call","--chain","bsc","--from",ADDR,"--to",call["to"],"--input-data",call["serializedData"]]
     r = run(args)
     if r.get("confirming"): r = run(args + ["--force"])
     if r.get("ok"):

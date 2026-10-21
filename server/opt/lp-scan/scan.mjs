@@ -36,7 +36,8 @@ function score(pool) {
   const why = []; let s = 0;
   if (turn !== null && turn >= 3 && turn <= 20) { s += 30; why.push('turnover_3_20'); }
   if (age !== null && age >= 1 && age <= 72) { s += 30; why.push('age_1_72h'); }
-  if (chg !== null && chg >= -20 && chg <= 200) { s += 20; why.push('chg_-20_200'); }
+  if (chg !== null && chg >= -10 && chg <= 200) { s += 20; why.push('chg_-10_200'); }
+  if (chg !== null && chg < -10) { s -= 20; why.push('chg_lt_-10_penalty'); }
   if (turn !== null && turn > 50) { s -= 60; why.push('turnover_gt50_penalty'); }
   let status = 'eligible';
   if ([liq, vol, chg, age, turn].some(v => v === null)) status = 'missing_metrics';
