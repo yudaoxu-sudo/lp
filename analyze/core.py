@@ -235,7 +235,7 @@ def max_usd_for_slippage(range_pct, tvl_usd, limit_pct=5.0, fee_rate=0.0025):
 
 
 def suggest(usd, category, pools, slip_limit=5.0, max_share_pct=2.0, tvl_multiple=50):
-    """建议区间与仓位：TVL≥仓位50倍、占比≤2%、卖出滑点≤5%、单池减半。"""
+    """建议区间；仓位完全由用户决定，caps 只作为容量参考，不限制。"""
     range_pct = RANGE_PCT.get(category, 25.0)
     usable = [p for p in pools if p.get("tvl_usd")]
     if not usable:
@@ -248,14 +248,13 @@ def suggest(usd, category, pools, slip_limit=5.0, max_share_pct=2.0, tvl_multipl
         "tvl_multiple": tvl / tvl_multiple,
         "sell_slippage": max_usd_for_slippage(range_pct, tvl, slip_limit, best.get("fee_rate") or 0.0025),
     }
-    notes = []
-    s_usd = min(caps.values())
+    notes = ["size_set_by_user"]
+    s_usd = float(usd)
     if len(usable) == 1:
-        s_usd /= 2.0
-        notes.append("only_one_pool_half_size")
+        notes.append("only_one_pool")
     binding = min(caps, key=caps.get)
     if binding != "requested":
-        notes.append(f"capped_by_{binding}")
+        notes.append(f"capacity_note_{binding}")
     price = best.get("price_usd")
     rng = None
     if price:

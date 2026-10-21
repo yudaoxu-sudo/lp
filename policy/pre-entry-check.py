@@ -109,17 +109,9 @@ def check(r, usd, pol=None, strict=False):
         fail("sell_slippage", f"跌到下沿卖出滑点 {slip}% > {pol['max_sell_slippage_pct']:.0f}%")
     if (r.get("pool_count") or 0) <= 1:
         warn("single_pool", "只有 1 个池子：仓位减半")
-    # 仓位上限：高集中度/未锁 LP 不拦，但限仓
-    cap = float(usd)
-    if sec and (sec.get("top10_pct") or 0) > pol["cap_top10_pct"]:
-        cap = min(cap, 50.0)
-    cap = min(cap, tvl * 0.02)
-    if sec and (sec.get("lp_locked_pct") or 0) < pol["warn_lp_locked_pct"]:
-        cap = min(cap, tvl * 0.01)
-    rec = {"max_usd": round(cap, 2), "requested_usd": usd,
-           "reason": "top10>50% 限 $50" if sec and (sec.get("top10_pct") or 0) > pol["cap_top10_pct"] else "TVL/流动性限制"}
+    # 仓位由用户决定：不设上限，只保留硬风险拦截
     return {"pass": (not fails) and (not strict or not warns), "reasons": fails, "warnings": warns,
-            "blacklist": blacklist, "recommended": rec}
+            "blacklist": blacklist}
 
 
 def run(chain, token, usd, pol=None, onchain_fee=True, strict=False):
@@ -130,7 +122,6 @@ def run(chain, token, usd, pol=None, onchain_fee=True, strict=False):
     return {
         "pass": res["pass"], "chain": r.get("chain", chain), "token": r.get("token") or token,
         "symbol": r.get("symbol"), "usd": usd, "reasons": res["reasons"], "warnings": res["warnings"],
-        "recommended": res.get("recommended"),
         "blacklist": res["blacklist"],
         "metrics": {"tvl_usd": ((r.get("pools") or [{}])[0]).get("tvl_usd"), "pool_count": r.get("pool_count"),
                     "our_share_pct": r.get("our_share_pct"), "sell_slippage_pct": r.get("sell_slippage_pct"),
@@ -158,9 +149,6 @@ def main(argv=None):
         lines = [f"【入场检查】{out['symbol'] or out['token']} @ {out['chain']} ${a.usd:.0f} · {head}"]
         lines += [f"  ✗ {x['msg']}" for x in out["reasons"]]
         lines += [f"  ! {x['msg']}" for x in out["warnings"]]
-        rec = out.get("recommended") or {}
-        if rec.get("max_usd") and rec["max_usd"] < a.usd:
-            lines.append(f"  建议仓位 ${rec['max_usd']:.2f}（请求 ${a.usd:.0f}，{rec.get('reason','')}）")
         if out["blacklist"]:
             lines.append("  ⛔ 建议拉黑")
         print("\n".join(lines), file=sys.stderr)
