@@ -80,3 +80,17 @@ def test_cmd_close_builds_preview_command(monkeypatch):
     assert lp.cmd_close(A()) == 0
     cmd = calls["cmd"]
     assert "preview" in cmd and "remove" in cmd and "123" in cmd and "0.5" in cmd
+
+
+def test_cmd_exit_dry_run(monkeypatch, capsys):
+    calls = {}
+    monkeypatch.setattr(lp, "_cast_calldata", lambda sig, argv: "0xdeadbeef")
+    class A:
+        nft = "123"; liquidity = "1000"; token_in = "0x" + "11" * 20
+        token_out = "0x" + "22" * 20; path = "0x" + "11" * 20 + ",0x" + "22" * 20
+        tranches = "5000,3000,2000"; mins = "0,0,0"
+        amount0_min = "0"; amount1_min = "0"
+        helper = "0x" + "33" * 20; deadline = 123456; dry_run = True
+    assert lp.cmd_exit(A()) == 0
+    out = capsys.readouterr().out
+    assert "cast calldata" in out and "onchainos wallet contract-call" in out
