@@ -1,0 +1,11 @@
+[Unit]
+Description=LP watchlist every 5 minutes
+
+[Timer]
+OnBootSec=60s
+OnUnitActiveSec=300s
+AccuracySec=10s
+Unit=lp-watch.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,9 @@
+[Unit]
+Description=LP watchlist read-only monitor
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=LP_WATCH_OUTPUT=/var/lib/lp-watch/latest.json
+Environment=LP_WATCH_STATE=/var/lib/lp-watch/state.json
+ExecStart=/usr/bin/python3 /opt/lp-watch/watch.py --once
