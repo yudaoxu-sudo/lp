@@ -1,0 +1,19 @@
+{
+  "chainId": 56,
+  "network": "bsc",
+  "address": "0xcE819afA4bD15E6c9d23A817e91805e00C6fb3A4",
+  "deployer": "0x5C1664f26dB2e92f08eC3D0EB96aCED4d392ADcE",
+  "owner": "0x30b2dbc73811079d0d3e0dd1f2b2fffd1a15c866",
+  "positionManager": "0x46A15B0b27311cedF172AB29E4f4766fbE7F4364",
+  "router": "0x10ED43C718714eb63d5aA57B78B54704E256024E",
+  "deployTx": "0x5e91b19797565127b1cf65cd9eba42a8a7d6a29eee67998d2394e1727909166b",
+  "liveTest": {
+    "nft": 7698440,
+    "pair": "CAKE/USDT",
+    "fee": 2500,
+    "mintTx": "0xa259beb588ac22a9bef161e7052f65777db3ec71fc8dc60ea5dcd35d21b56f5c",
+    "exitTx": "0x9c78086a4f858db0f6a236700dbe8013d78f1d74cf73cf7832277624993117b9",
+    "status": "success",
+    "note": "full exit + 3 tranches + burn; USDT returned"
+  }
+}
