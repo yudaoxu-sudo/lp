@@ -1,0 +1,82 @@
+"""统一 CLI 测试：python3 -m pytest tests/test_lp_cli.py -q"""
+import importlib.util
+import os
+import sqlite3
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _load(name, rel):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(ROOT, rel))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+lp = _load("lp_cli", "cli/lp.py")
+
+
+def make_db(tmp_path):
+    db = tmp_path / "ledger.db"
+    c = sqlite3.connect(db)
+    c.executescript("""
+    CREATE TABLE positions(id TEXT PRIMARY KEY, pair TEXT, entry_value_usd REAL, status TEXT, closed_at TEXT);
+    CREATE TABLE snapshots(at TEXT, position_id TEXT, status TEXT, value_usd REAL, net_pnl_pct REAL,
+                           out_minutes REAL, tvl_usd REAL, our_share_pct REAL);
+    CREATE TABLE actions(at TEXT, position_id TEXT);
+    """)
+    c.execute("INSERT INTO positions VALUES('bsc:1','AAA/USDT',100,'inside',NULL)")
+    c.execute("INSERT INTO snapshots VALUES('2026-01-01T00:00:00Z','bsc:1','inside',90,-10,0,1000000,0.01)")
+    c.execute("INSERT INTO snapshots VALUES('2026-01-01T01:00:00Z','bsc:1','out_below',80,-20,30,900000,0.011)")
+    c.execute("INSERT INTO actions VALUES('2026-01-01T00:30:00Z','bsc:1')")
+    c.execute("INSERT INTO positions VALUES('bsc:2','BBB/USDT',50,'inside',NULL)")
+    c.execute("INSERT INTO snapshots VALUES('2026-01-01T01:00:00Z','bsc:2','inside',55,10,0,500000,0.01)")
+    c.commit(); c.close()
+    return db
+
+
+def test_status_prefers_latest(tmp_path):
+    rows = lp.status_rows(make_db(tmp_path))
+    by = {r["id"]: r for r in rows}
+    assert by["bsc:1"]["value_usd"] == 80
+    assert by["bsc:1"]["net_pnl_pct"] == -20
+    assert by["bsc:1"]["out_minutes"] == 30
+    assert by["bsc:2"]["value_usd"] == 55
+
+
+def test_fmt_status_contains_pair_and_pct(tmp_path):
+    txt = lp.fmt_status(lp.status_rows(make_db(tmp_path)))
+    assert "AAA/USDT" in txt and "-20.0%" in txt and "BBB/USDT" in txt
+
+
+def test_report_counts_actions(tmp_path):
+    rows = lp.report_rows(3650, make_db(tmp_path))
+    by = {r["id"]: r for r in rows}
+    assert by["bsc:1"]["actions"] == 1
+    assert by["bsc:2"]["actions"] == 0
+
+
+def test_cmd_open_builds_command(monkeypatch):
+    calls = {}
+    class R: returncode = 0
+    def fake(cmd, **kw):
+        calls["cmd"] = cmd; return R()
+    monkeypatch.setattr(lp.subprocess, "run", fake)
+    class A: intent = "/tmp/i.json"; confirm = "abcd1234"; preview_id = "pid"; approve = True
+    assert lp.cmd_open(A()) == 0
+    cmd = calls["cmd"]
+    assert "execute" in cmd and "--intent" in cmd and "--confirm" in cmd
+    assert "--preview-id" in cmd and "--approve" in cmd
+
+
+def test_cmd_close_builds_preview_command(monkeypatch):
+    calls = {}
+    class R: returncode = 0
+    def fake(cmd, **kw):
+        calls["cmd"] = cmd; return R()
+    monkeypatch.setattr(lp.subprocess, "run", fake)
+    class A: nft = "123"; ratio = 0.5; category = "meme"
+    assert lp.cmd_close(A()) == 0
+    cmd = calls["cmd"]
+    assert "preview" in cmd and "remove" in cmd and "123" in cmd and "0.5" in cmd

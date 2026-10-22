@@ -82,3 +82,14 @@ exited → cooldown(6h) → candidate / blacklist(7d)
 ## 参数
 
 见 `/etc/lp-policy/policy.json`。
+
+## 统一 CLI（服务器已安装 `lp`）
+
+```bash
+lp analyze PENGU --usd 50 --chain bsc   # 币种/池子分析
+lp precheck PENGU --usd 50              # 入场前安全检查
+lp status                               # 当前未关闭仓位
+lp report --days 7                      # 周期报表
+lp open --intent FILE --confirm HASH8   # 执行已预览 intent
+lp close --nft 123 --ratio 0.5          # 预览撤池
+```
