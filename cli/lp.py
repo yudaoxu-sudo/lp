@@ -61,12 +61,17 @@ def fmt_status(rows):
     for r in rows:
         v = r["value_usd"]
         tvl = r["tvl_usd"]
+        val_str = f"${v:.2f}" if v is not None else "-"
+        pnl_str = f"{r['net_pnl_pct']:+.1f}%" if r["net_pnl_pct"] is not None else "-"
+        om_str = f"{r['out_minutes']:.0f}" if r["out_minutes"] is not None else "-"
+        tvl_str = f"${tvl/1000:.1f}K" if tvl else "-"
+        share_str = f"{r['our_share_pct']:.2f}" if r["our_share_pct"] is not None else "-"
         lines.append(f"{r['pair'][:12]:<14}{str(r['status'])[:12]:<14}"
-                     f"{(f'${v:.2f}' if v is not None else '-'):>10}"
-                     f"{(f'{r['net_pnl_pct']:+.1f}%' if r['net_pnl_pct'] is not None else '-'):>9}"
-                     f"{(f'{r['out_minutes']:.0f}' if r['out_minutes'] is not None else '-'):>7}"
-                     f"{(f'${tvl/1000:.1f}K' if tvl else '-'):>11}"
-                     f"{(f'{r['our_share_pct']:.2f}' if r['our_share_pct'] is not None else '-'):>8}")
+                     f"{val_str:>10}"
+                     f"{pnl_str:>9}"
+                     f"{om_str:>7}"
+                     f"{tvl_str:>11}"
+                     f"{share_str:>8}")
     return "\n".join(lines)
 
 
@@ -95,10 +100,13 @@ def fmt_report(rows):
     for r in rows:
         e = r["entry_value_usd"] or 0
         v = r["value_usd"]
+        val_str = f"${v:.2f}" if v is not None else "-"
+        pnl_str = f"{r['net_pnl_pct']:+.1f}%" if r["net_pnl_pct"] is not None else "-"
+        om_str = f"{r['out_minutes']:.0f}" if r["out_minutes"] is not None else "-"
         lines.append(f"{r['pair'][:12]:<14}{f'${e:.2f}':>10}"
-                     f"{(f'${v:.2f}' if v is not None else '-'):>10}"
-                     f"{(f'{r['net_pnl_pct']:+.1f}%' if r['net_pnl_pct'] is not None else '-'):>9}"
-                     f"{(f'{r['out_minutes']:.0f}' if r['out_minutes'] is not None else '-'):>7}"
+                     f"{val_str:>10}"
+                     f"{pnl_str:>9}"
+                     f"{om_str:>7}"
                      f"{r['actions']:>6}")
     return "\n".join(lines)
 
