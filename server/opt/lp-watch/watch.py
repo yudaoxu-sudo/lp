@@ -29,7 +29,9 @@ def parse_fee(fee):
     if fee is None:
         return 0.0
     if isinstance(fee, str):
-        clean = fee.strip().rstrip("%")
+        clean = fee.strip()
+        if clean.endswith("%"):
+            return float(clean[:-1].strip()) / 100.0
         val = float(clean)
         return val / 100.0 if val >= 1.0 else val
     val = float(fee)

@@ -14,6 +14,7 @@ import os
 import sqlite3
 import subprocess
 import sys
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
@@ -22,6 +23,10 @@ if ROOT not in sys.path:
 DB = os.environ.get("LP_LEDGER_DB", "/var/lib/lp-ledger/ledger.db")
 NODE = os.environ.get("LP_NODE", "node")
 LPEXEC = os.environ.get("LP_LPEXEC") or ("/opt/lp-exec/lpexec.mjs" if os.path.exists("/opt/lp-exec/lpexec.mjs") else os.path.join(ROOT, "exec", "lpexec.mjs"))
+CAST = os.environ.get("LP_CAST") or os.path.expanduser("~/.foundry/bin/cast")
+ONCHAINOS = os.environ.get("LP_ONCHAINOS") or "/root/.local/bin/onchainos"
+RPC = os.environ.get("LP_BSC_RPC") or "https://bsc-dataseed.bnbchain.org"
+HELPER = os.environ.get("LP_EXIT_HELPER") or "0xcE819afA4bD15E6c9d23A817e91805e00C6fb3A4"
 
 
 def _load(path, name):
@@ -61,12 +66,17 @@ def fmt_status(rows):
     for r in rows:
         v = r["value_usd"]
         tvl = r["tvl_usd"]
+        val_str = f"${v:.2f}" if v is not None else "-"
+        pnl_str = f"{r['net_pnl_pct']:+.1f}%" if r["net_pnl_pct"] is not None else "-"
+        om_str = f"{r['out_minutes']:.0f}" if r["out_minutes"] is not None else "-"
+        tvl_str = f"${tvl/1000:.1f}K" if tvl else "-"
+        share_str = f"{r['our_share_pct']:.2f}" if r["our_share_pct"] is not None else "-"
         lines.append(f"{r['pair'][:12]:<14}{str(r['status'])[:12]:<14}"
-                     f"{(f'${v:.2f}' if v is not None else '-'):>10}"
-                     f"{(f'{r['net_pnl_pct']:+.1f}%' if r['net_pnl_pct'] is not None else '-'):>9}"
-                     f"{(f'{r['out_minutes']:.0f}' if r['out_minutes'] is not None else '-'):>7}"
-                     f"{(f'${tvl/1000:.1f}K' if tvl else '-'):>11}"
-                     f"{(f'{r['our_share_pct']:.2f}' if r['our_share_pct'] is not None else '-'):>8}")
+                     f"{val_str:>10}"
+                     f"{pnl_str:>9}"
+                     f"{om_str:>7}"
+                     f"{tvl_str:>11}"
+                     f"{share_str:>8}")
     return "\n".join(lines)
 
 
@@ -95,10 +105,13 @@ def fmt_report(rows):
     for r in rows:
         e = r["entry_value_usd"] or 0
         v = r["value_usd"]
+        val_str = f"${v:.2f}" if v is not None else "-"
+        pnl_str = f"{r['net_pnl_pct']:+.1f}%" if r["net_pnl_pct"] is not None else "-"
+        om_str = f"{r['out_minutes']:.0f}" if r["out_minutes"] is not None else "-"
         lines.append(f"{r['pair'][:12]:<14}{f'${e:.2f}':>10}"
-                     f"{(f'${v:.2f}' if v is not None else '-'):>10}"
-                     f"{(f'{r['net_pnl_pct']:+.1f}%' if r['net_pnl_pct'] is not None else '-'):>9}"
-                     f"{(f'{r['out_minutes']:.0f}' if r['out_minutes'] is not None else '-'):>7}"
+                     f"{val_str:>10}"
+                     f"{pnl_str:>9}"
+                     f"{om_str:>7}"
                      f"{r['actions']:>6}")
     return "\n".join(lines)
 
@@ -128,6 +141,40 @@ def cmd_open(a):
         cmd += ["--preview-id", a.preview_id]
     if a.approve:
         cmd += ["--approve"]
+    return _run(cmd)
+
+
+def _cast_calldata(sig, argv):
+    p = subprocess.run([CAST, "calldata", sig] + argv, capture_output=True, text=True)
+    if p.returncode != 0:
+        raise RuntimeError((p.stderr or p.stdout).strip()[:300])
+    return p.stdout.strip()
+
+
+def cmd_exit(a):
+    """调用 ExitHelper.exit：撤池 + 3 批 swap + 回款 + 销毁 NFT。"""
+    path = "[" + ",".join(a.path.split(",")) + "]"
+    tranches = "[" + ",".join(a.tranches.split(",")) + "]"
+    mins = "[" + ",".join(a.mins.split(",")) + "]"
+    deadline = a.deadline or (int(time.time()) + 1200)
+    sig = ("exit(uint256,uint128,uint256,uint256,address,address,address[],"
+           "uint16[3],uint256[3],uint256)")
+    argv = [str(a.nft), str(a.liquidity), str(a.amount0_min), str(a.amount1_min),
+            a.token_in, a.token_out, path, tranches, mins, str(deadline)]
+    try:
+        data = _cast_calldata(sig, argv)
+    except Exception as e:
+        print(f"calldata error: {e}", file=sys.stderr)
+        return 2
+    cmd = [ONCHAINOS, "wallet", "contract-call", "--chain", "bsc",
+           "--to", a.helper, "--input-data", data]
+    if not a.dry_run and str(a.confirm) != str(a.nft):
+        print("refuse: pass --confirm <nft> to execute", file=sys.stderr)
+        return 2
+    if a.dry_run:
+        print("cast calldata " + sig + " " + " ".join(argv))
+        print(" ".join(cmd))
+        return 0
     return _run(cmd)
 
 
@@ -179,6 +226,22 @@ def main(argv=None):
     p.add_argument("--preview-id")
     p.add_argument("--approve", action="store_true")
     p.set_defaults(func=cmd_open)
+
+    p = sub.add_parser("exit", help="调用 ExitHelper 撤池+换币+回款")
+    p.add_argument("--nft", required=True)
+    p.add_argument("--liquidity", required=True)
+    p.add_argument("--token-in", required=True)
+    p.add_argument("--token-out", required=True)
+    p.add_argument("--path", required=True, help="逗号分隔，如 TOKEN,WBNB,USDT")
+    p.add_argument("--tranches", default="5000,3000,2000", help="三批 bps，逗号分隔")
+    p.add_argument("--mins", default="0,0,0", help="三批最小 out，逗号分隔")
+    p.add_argument("--amount0-min", default="0")
+    p.add_argument("--amount1-min", default="0")
+    p.add_argument("--helper", default=HELPER)
+    p.add_argument("--deadline", type=int, default=0)
+    p.add_argument("--confirm", default="", help="执行时必须等于 --nft")
+    p.add_argument("--dry-run", action="store_true")
+    p.set_defaults(func=cmd_exit)
 
     p = sub.add_parser("close", help="预览撤池")
     p.add_argument("--nft", required=True)

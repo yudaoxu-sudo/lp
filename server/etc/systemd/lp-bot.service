@@ -1,0 +1,12 @@
+[Unit]
+Description=LP Telegram bot
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/lp-bot/lp_bot.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

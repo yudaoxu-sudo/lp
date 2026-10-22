@@ -10,7 +10,7 @@ cd "$REPO" || exit 1
 git pull --rebase -q || git reset --hard origin/main -q
 
 mkdir -p server/opt server/etc/systemd server/etc/cron.d server/etc/configs
-for d in lp-monitor lp-scan lp-exec lp-scripts lp-okx-monitor lp-ledger lp-policy lp-analyze lp-watch; do
+for d in lp-monitor lp-scan lp-exec lp-scripts lp-okx-monitor lp-ledger lp-policy lp-analyze lp-watch lp-bot; do
   mkdir -p "server/opt/$d"
   rsync -a --delete --exclude node_modules --exclude '__pycache__' --exclude '*.pyc' --exclude '*.bak*' \
     "/opt/$d/" "server/opt/$d/"
