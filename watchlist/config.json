@@ -1,0 +1,20 @@
+[
+  {
+    "chain": "bsc",
+    "pair": "BNCB/WBNB",
+    "pool": "0x320e8096e5e7a46E43446141A5B15d801FC596f5",
+    "fee": 0.01
+  },
+  {
+    "chain": "bsc",
+    "pair": "GSTOCK/USDT",
+    "pool": "0x7a907a283ef913eb25bee3afd110f687a3fb7eed",
+    "fee": 0.01
+  },
+  {
+    "chain": "bsc",
+    "pair": "BTW/USDT",
+    "pool": "0xf7b5a9b7ef764606f900c9c1db39afc682049bc4",
+    "fee": 0.01
+  }
+]
