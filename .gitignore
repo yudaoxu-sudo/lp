@@ -11,3 +11,7 @@ __pycache__/
 *.pyc
 __pycache__/
 *.pyc
+contracts/exit-helper/lib/
+contracts/exit-helper/out/
+contracts/exit-helper/cache/
+contracts/exit-helper/broadcast/
