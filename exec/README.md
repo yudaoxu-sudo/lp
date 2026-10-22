@@ -34,7 +34,9 @@ node lpexec.mjs execute --intent ... --confirm ... --approve
 ## 硬限制
 
 - 单笔 `amount` ≤ **1 USDT**（测试期）
-- 滑点默认 **0.1%**（10 bps），上限 **1%**（100 bps）
+- 滑点按分类：稳定币 **0.1%**、主流 **0.3%**、meme **0.5%**、上限 **1%**；`--emergency` 仅 remove 可用，**3%**
+- `preview` 返回 `preview_id`，**30 秒 TTL**；`execute --preview-id` 会强校验
+- `execute` 用 `/var/lock/lp-<wallet>.lock` 串行化，避免 nonce 冲突
 - 区间 ≤ **±30%**
 - 只允许 BSC（56）、代币 USDT/BTW/BNB
 - 钱包日限额 > 1000 时默认拒绝；`--accept-limit` 可显式放行（仅建议余额很小时用）
