@@ -41,3 +41,16 @@ lp analyze <TOKEN> --usd <金额>
 lp precheck <TOKEN> --usd <金额>
 lp exit --nft <id> --liquidity <raw> --token-in <addr> --token-out <addr> --path <a,b,c> --confirm <id>
 ```
+
+## 用户规则（不要违背）
+- 仓位上限由用户决定，不要设置仓位上限
+- 止损必须有；软止损 -10%，硬止损 -18%
+- meme/山寨不因 top10 持仓高而阻止；只硬拦：蜜罐、税>10%、owner 活跃、黑名单、TVL=0、卖不出
+- 授权只开必要额度，用完立即 revoke
+
+## 当前状态（2026-10-23 11:15）
+- 旧号已重新登录：`0x9d6c…A5F`
+- BTW/USDT：inside，$9.31，-3.1%，硬止损 $7.87，继续持有
+- 新号 `0x605d…e2a0c` 已登出；PTAH/SHIT 已结束
+- 币安 App 内置 AI/Swap 可处理 v4-only 代币；`baw`/OKX 聚合器不支持
+- 本对话已归档；新任务请新开 session，先读本文件
