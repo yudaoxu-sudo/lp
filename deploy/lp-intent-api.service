@@ -1,0 +1,17 @@
+[Unit]
+Description=LP Intent Queue API (no execution)
+After=network-online.target
+
+[Service]
+Type=simple
+User=root
+Environment=LP_INTENT_BIND=127.0.0.1
+Environment=LP_INTENT_PORT=8788
+Environment=PYTHONPATH=/opt/lp-api
+EnvironmentFile=/etc/lp-intent-api.env
+ExecStart=/usr/bin/python3 /opt/lp-api/intent_api.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

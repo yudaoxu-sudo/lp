@@ -196,3 +196,13 @@ lp exit --nft <id> --liquidity <raw> --token-in <addr> --token-out <addr> --path
 - systemd `lp-state-api.service`，PYTHONPATH=/opt/lp-analyze
 - 已用 curl 验证 health/positions/realized
 - 外部 agent 应走 SSH 隧道或带 token 的反代，不要直接公网暴露
+
+## 2026-10-23 20:00 Intent Queue
+- `api/intent_queue.py` + `api/intent_api.py`
+- 绑定 127.0.0.1:8788
+- POST /intents（agent，submit token）
+- GET /intents
+- POST /intents/{id}/approve|reject（人工，approve token）
+- 只入队，不执行交易；approved 后仍需人工跑 lp add/exit
+- 两个 token 分离，agent 不能自己批准
+- 已 curl 验证 create/list/approve；测试 intent 已清理
