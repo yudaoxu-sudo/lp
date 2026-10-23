@@ -206,3 +206,13 @@ lp exit --nft <id> --liquidity <raw> --token-in <addr> --token-out <addr> --path
 - 只入队，不执行交易；approved 后仍需人工跑 lp add/exit
 - 两个 token 分离，agent 不能自己批准
 - 已 curl 验证 create/list/approve；测试 intent 已清理
+
+## 2026-10-23 20:15 Approved Intent → Executor
+- `exec/intent_executor.py`：读 approved intent，执行 add/exit
+- `lp-intent-executor.timer` 每 5 分钟 --once
+- add：校验 preview_path/signer/plan_hash，调 `lp add`
+- exit：校验 nft/liquidity/token/path，调 `lp exit`
+- 状态机：approved → executing（条件 UPDATE 防并发）→ executed/failed
+- 参数白名单、preview_path realpath 限制、无 shell、tx hash 解析
+- dry-run 已验证命令生成；测试 intent 已清理
+- 测试 5 个

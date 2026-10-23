@@ -1,0 +1,10 @@
+[Unit]
+Description=Run approved LP intents every 5 minutes
+
+[Timer]
+OnBootSec=60s
+OnUnitActiveSec=300s
+Unit=lp-intent-executor.service
+
+[Install]
+WantedBy=timers.target
