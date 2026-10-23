@@ -260,3 +260,11 @@ lp exit --nft <id> --liquidity <raw> --token-in <addr> --token-out <addr> --path
 - 补 2 个测试锁住参数名：claim binance / add_exec run_binance
 - Uniswap BTW/USDT 池确认：0xF7B5a9B7Ef764606f900C9c1db39aFc682049bc4，fee 3000
 - 全仓 145 tests
+
+## 2026-10-23 21:30 lp add 币安/Uniswap dry-run 验证
+- 池：BTW/USDT Uniswap V3 0xF7B5a9B7Ef764606f900C9c1db39aFc682049bc4，fee 3000
+- 钱包：Binance 0x9d6c...（USDT 30.79）
+- 单边区间 4800..5400，token_in=USDT，5 USDT
+- add-preview：ok，simulation ok，token_id 2864632
+- `lp add --signer binance --dry-run`：plan hash `e6f3f47a`，approvals/calldata 正常
+- 未执行 mint；仓位大小由用户决定
