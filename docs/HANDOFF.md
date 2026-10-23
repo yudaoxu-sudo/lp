@@ -54,3 +54,50 @@ lp exit --nft <id> --liquidity <raw> --token-in <addr> --token-out <addr> --path
 - 新号 `0x605d…e2a0c` 已登出；PTAH/SHIT 已结束
 - 币安 App 内置 AI/Swap 可处理 v4-only 代币；`baw`/OKX 聚合器不支持
 - 本对话已归档；新任务请新开 session，先读本文件
+
+## 当前状态（2026-10-23 13:05）
+
+### BTW 不能用 ExitHelper（已核实）
+- NFT `2846725` 在 **Uniswap V3** NPM `0x7b8A01B39D58278b5DE7e48c8449c9f4F5170613` 上，owner 是旧号 `0x9d6c…A5F`
+- ExitHelper `0xcE81…b3A4` 的 `positionManager` 是 **Pancake V3** `0x46A15…f4364`，owner 是 `0x30b2…c866`；两边都不是同一个合约/钱包
+- `eth_call` 模拟已确认 revert `NotPositionOwner`（Pancake 上同 tokenId 属于 `0x32C5…2266` 的另一个仓位，liquidity=0）
+- 结论：`/exit`、`lp exit` 对 BTW 一律不可用，不要重试
+
+### BTW 正确撤池路径
+- 由 owner `0x9d6c…A5F` 直接操作 Uniswap V3 NPM：
+  1. `approve(NPM, 2846725)`（当前无授权）
+  2. `decreaseLiquidity(tokenId=2846725, liquidity=13460401189806360504, amountMin, deadline)`
+  3. `collect(...)` 把 BTW/USDT 收到自己地址
+  4. 可选 `burn(2846725)`
+- swap 走 Uniswap V3 SwapRouter；Pancake V2 的 BTW/USDT 池只有 ~$0.06 深度，不能用
+
+### Bot 护栏（2026-10-23）
+- `bot/lp_bot.py` 去掉写死的 Pancake `MGR`，改为按 NFT 自动识别 Uniswap/Pancake，可用 `--manager` 强制
+- `/exit` 前 preflight：owner 必须等于 ExitHelper.owner、全额 liquidity、token0/token1 与 path 首尾匹配、V2 交易对/储备/报价、三批 minOut 不能全 0（不传则按报价自动算）
+- preflight 不通过直接拒绝，不写 pending、不调 `lp exit`；`/confirm` 会再跑一次 preflight
+- 测试：`python3 -m pytest tests/test_bot.py -q`
+
+### 待办更新
+- ExitHelper 若还要支持 BTW，需要 **Uniswap 版**（positionManager 指向 `0x7b8A…`，owner 为 `0x9d6c…` 或 Safe），走新部署流程
+- 原“Bot 预设 /close btw”对 BTW 无意义；/close cake 仍可用 ExitHelper
+
+## 运维变更（2026-10-23 13:05）
+
+### 已部署
+- bot：`/opt/lp-bot/lp_bot.py` 已更新（md5 `1c95ee03c940d4edb6aef829fd063534`），`lp-bot` 13:02 重启后 active
+- 实测 BTW `/exit 2846725 …` 被 preflight 拒绝，未调用 `lp exit`、未写 pending
+- healthcheck：`/opt/lp-scripts/healthcheck.sh` 已更新（自愈版）
+
+### healthcheck 自愈
+- 没有活跃的 `lp-monitor@` 实例 → `systemctl start lp-monitor@2846725`
+- `lp-value.timer` / `lp-scan.timer` 停了 → `systemctl start`
+- **维护模式**：`touch /etc/lp-maintenance` 后只告警、不自动拉起；维护结束记得 `rm`
+- 测试开关：`LP_HEALTHCHECK_DRY_RUN=1`（只打印动作）、`LP_HEALTHCHECK_NO_SEND=1`（不发电报）
+- 已实测：停掉 monitor 后脚本自动拉起；维护模式下不会拉起
+
+### 部署备份
+- `/opt/lp-bot/lp_bot.py.bak-20261023-130203`
+- `/opt/lp-scripts/healthcheck.sh.bak-20261023-130238`
+
+### 监控自愈已完成（原 P2）
+- 10:43–11:10 那种“停了没人拉”的空窗，现在最多 5 分钟会被 healthcheck 自动拉起
