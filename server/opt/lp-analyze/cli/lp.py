@@ -26,6 +26,7 @@ LPEXEC = os.environ.get("LP_LPEXEC") or ("/opt/lp-exec/lpexec.mjs" if os.path.ex
 CAST = os.environ.get("LP_CAST") or os.path.expanduser("~/.foundry/bin/cast")
 ONCHAINOS = os.environ.get("LP_ONCHAINOS") or "/root/.local/bin/onchainos"
 RPC = os.environ.get("LP_BSC_RPC") or "https://bsc-dataseed.bnbchain.org"
+ADD_EXEC = os.environ.get("LP_ADD_EXEC") or ("/opt/lp-scripts/add_exec.py" if os.path.exists("/opt/lp-scripts/add_exec.py") else os.path.join(ROOT, "exec", "add_exec.py"))
 HELPER = os.environ.get("LP_EXIT_HELPER") or "0xcE819afA4bD15E6c9d23A817e91805e00C6fb3A4"
 
 
@@ -135,6 +136,89 @@ def _run(cmd):
     return p.returncode
 
 
+def cmd_add(a):
+    cmd = [sys.executable, ADD_EXEC, "--preview", a.preview, "--signer", a.signer]
+    if a.confirm:
+        cmd += ["--confirm", a.confirm]
+    if a.dry_run:
+        cmd.append("--dry-run")
+    return _run(cmd)
+
+
+def cmd_add_preview(a):
+    """只读加池预览：算数量、生成 calldata、eth_call 模拟；不签名。"""
+    try:
+        from analyze.add_preview import preview
+    except Exception as e:
+        print(f"add_preview import failed: {e}", file=sys.stderr)
+        return 2
+    try:
+        out = preview(
+            a.pool, a.amount, a.tick_lower, a.tick_upper, a.wallet,
+            token_in=a.token_in, slippage_bps=a.slippage_bps,
+            rpc=a.rpc, dex=a.dex,
+        )
+    except Exception as e:
+        print(f"add-preview failed: {e}", file=sys.stderr)
+        return 2
+    if a.json:
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+        return 0
+    t0, t1 = out["token0"], out["token1"]
+    print(f"池子   {out['dex']} {out['pool']}  fee {out['fee']/10000:.2f}%  tick {out['tick']}")
+    print(f"区间   {out['tick_lower']} → {out['tick_upper']}  (spacing {out['tick_spacing']})")
+    print(f"需要   {out['amount0_raw']/10**t0['decimals']:.8g} {t0['symbol']} + "
+          f"{out['amount1_raw']/10**t1['decimals']:.8g} {t1['symbol']}")
+    print(f"最小   {out['amount0_min_raw']/10**t0['decimals']:.8g} {t0['symbol']} + "
+          f"{out['amount1_min_raw']/10**t1['decimals']:.8g} {t1['symbol']}")
+    print(f"NPM    {out['npm']}")
+    print(f"模拟   {'ok tokenId ' + str(out['simulation']['token_id']) if out['simulation']['ok'] else '未通过：' + str(out['simulation']['error'])[:160]}")
+    print("calldata:", out["calldata"][:66] + "…")
+    return 0
+
+
+def cmd_range(a):
+    """只读 LP 区间建议；不生成交易。"""
+    try:
+        from analyze.range_advisor import advise_range
+    except Exception as e:
+        print(f"range_advisor import failed: {e}", file=sys.stderr)
+        return 2
+    try:
+        out = advise_range(
+            a.token, a.amount, chain=a.chain, pool_address=a.pool,
+            holding_days=a.days, target_prob=a.prob, risk=a.risk,
+        )
+    except Exception as e:
+        print(f"range failed: {e}", file=sys.stderr)
+        return 2
+    if a.json:
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+        return 0
+    p = out["pool"]
+    rec = out["recommended"]
+    print(f"池子   {p.get('dex')} {p.get('address')}")
+    print(f"价格   {out['current_price']:.8g} {p.get('price_unit', '')}")
+    print(f"TVL    ${p.get('tvl_usd', 0):,.0f}   24h ${p.get('volume_24h_usd', 0):,.0f}   fee {p.get('fee', 0)*100:.2f}%")
+    print()
+    print(f"推荐区间  {rec['lower']:.8g} – {rec['upper']:.8g}  (宽度 {rec['width_pct']:.1f}%)")
+    print(f"  tick     {rec['tick_lower']} – {rec['tick_upper']}")
+    print(f"  APR      {rec['apr']*100:,.1f}%")
+    print(f"  出界概率 {rec['out_of_range_prob']*100:.1f}%")
+    print(f"  边界 IL  {rec['il_at_boundary']*100:.1f}%")
+    print(f"  net_score {rec['net_score']:.4f}")
+    print()
+    for i, alt in enumerate(out.get("alternatives", []), 1):
+        print(f"备选 {i}   {alt['lower']:.8g} – {alt['upper']:.8g}  "
+              f"宽度 {alt['width_pct']:.1f}%  APR {alt['apr']*100:,.1f}%  "
+              f"出界 {alt['out_of_range_prob']*100:.1f}%")
+    if out.get("warnings"):
+        print()
+        for w in out["warnings"]:
+            print(f"! {w}")
+    return 0
+
+
 def cmd_open(a):
     cmd = [NODE, LPEXEC, "execute", "--intent", a.intent, "--confirm", a.confirm]
     if a.preview_id:
@@ -219,6 +303,37 @@ def main(argv=None):
     p.add_argument("--days", type=int, default=7)
     p.add_argument("--db")
     p.set_defaults(func=cmd_report)
+
+    p = sub.add_parser("add", help="执行已预览的加池（授权+mint）")
+    p.add_argument("--preview", required=True)
+    p.add_argument("--signer", choices=["okx", "binance"], default="okx")
+    p.add_argument("--confirm", default="")
+    p.add_argument("--dry-run", action="store_true")
+    p.set_defaults(func=cmd_add)
+
+    p = sub.add_parser("add-preview", help="加池只读预览（不签名）")
+    p.add_argument("--pool", required=True)
+    p.add_argument("--amount", type=float, required=True)
+    p.add_argument("--tick-lower", type=int, required=True)
+    p.add_argument("--tick-upper", type=int, required=True)
+    p.add_argument("--wallet", required=True)
+    p.add_argument("--token-in", default="0x55d398326f99059ff775485246999027b3197955")
+    p.add_argument("--slippage-bps", type=int, default=50)
+    p.add_argument("--dex", choices=["pancake", "uniswap"], default=None)
+    p.add_argument("--rpc", default=RPC)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_add_preview)
+
+    p = sub.add_parser("range", help="LP 区间建议（只读）")
+    p.add_argument("token")
+    p.add_argument("--amount", type=float, default=100.0)
+    p.add_argument("--chain", default="bsc")
+    p.add_argument("--pool", default=None)
+    p.add_argument("--days", type=float, default=7.0)
+    p.add_argument("--prob", type=float, default=0.75)
+    p.add_argument("--risk", choices=["conservative", "balanced", "aggressive"], default="balanced")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_range)
 
     p = sub.add_parser("open", help="执行已预览的 intent")
     p.add_argument("--intent", required=True)

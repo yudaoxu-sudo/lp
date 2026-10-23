@@ -1,0 +1,10 @@
+[Unit]
+Description=Run LP policy executor every 5 minutes
+
+[Timer]
+OnBootSec=60s
+OnUnitActiveSec=300s
+Unit=lp-policy-executor.service
+
+[Install]
+WantedBy=timers.target

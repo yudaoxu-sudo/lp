@@ -17,7 +17,7 @@ for d in lp-monitor lp-scan lp-exec lp-scripts lp-okx-monitor lp-ledger lp-polic
 done
 rsync -a /etc/systemd/system/lp-*.service /etc/systemd/system/lp-*.timer server/etc/systemd/ 2>/dev/null
 rsync -a /etc/cron.d/lp-* server/etc/cron.d/ 2>/dev/null
-for f in /etc/lp-monitor/2846725.json /etc/lp-okx-monitor/config.json /etc/lp-okx-autoclaim/config.json /etc/lp-monitor/config.json; do
+for f in /etc/lp-monitor/2846725.json /etc/lp-monitor/7702839.json /etc/lp-okx-monitor/config.json /etc/lp-okx-autoclaim/config.json /etc/lp-monitor/config.json; do
   name=$(echo "$f" | tr '/' '_')
   cat "$f" > "server/etc/configs/$name" 2>/dev/null || true
 done

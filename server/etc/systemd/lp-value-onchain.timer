@@ -1,0 +1,10 @@
+[Unit]
+Description=Run on-chain LP value snapshot every minute
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=60s
+Unit=lp-value-onchain.service
+
+[Install]
+WantedBy=timers.target

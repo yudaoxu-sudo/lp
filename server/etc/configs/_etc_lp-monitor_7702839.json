@@ -1,0 +1,31 @@
+{
+  "token_id": "7702839",
+  "chain_id": 56,
+  "rpc_urls": [
+    "https://bsc-dataseed.bnbchain.org",
+    "https://bsc-dataseed.defibit.io",
+    "https://bsc-dataseed.ninicoin.io"
+  ],
+  "interval_ms": 60000,
+  "rpc_timeout_ms": 7000,
+  "round_timeout_ms": 50000,
+  "confirmations": 3,
+  "max_block_age_seconds": 120,
+  "near_boundary_fraction": 0.1,
+  "price_alert_percent": 5,
+  "failure_threshold": 3,
+  "trial_hours": 8760,
+  "webhook_url": "REDACTED",
+  "telegram_bot_token": "REDACTED",
+  "telegram_chat_id": "REDACTED",
+  "state_dir": "/var/lib/lp-monitor/7702839",
+  "log_dir": "/var/log/lp-monitor/7702839",
+  "entry_usd": 9.86,
+  "pair": "BNCB/WBNB",
+  "entry_price": 0.00742,
+  "entry_value_usd": 9.86,
+  "value_file": "/var/lib/lp-monitor/7702839/value.json",
+  "manager": "0x46A15B0b27311cedF172AB29E4f4766fbE7F4364",
+  "factory": "0x0BFbCF9fa4f9C56B0F40a671Ad40E0805A091865",
+  "value_source": "onchain"
+}

@@ -20,9 +20,10 @@
   "telegram_chat_id": "REDACTED",
   "state_dir": "/var/lib/lp-monitor/2846725",
   "log_dir": "/var/log/lp-monitor/2846725",
-  "entry_usd": 9.6,
+  "entry_usd": 4.8,
   "pair": "BTW/USDT",
   "entry_price": 2.26,
-  "entry_value_usd": 9.6,
-  "value_file": "/var/lib/lp-monitor/2846725/value.json"
+  "entry_value_usd": 4.8,
+  "value_file": "/var/lib/lp-monitor/2846725/value.json",
+  "value_source": "onchain"
 }

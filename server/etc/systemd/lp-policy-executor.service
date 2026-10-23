@@ -1,0 +1,7 @@
+[Unit]
+Description=LP policy executor (dry-run plan + auto execution)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/lp-policy/policy-executor.py --auto

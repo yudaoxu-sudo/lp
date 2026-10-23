@@ -1,0 +1,7 @@
+[Unit]
+Description=On-chain LP value snapshot (non-Binance wallets)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/lp-scripts/value-onchain.py

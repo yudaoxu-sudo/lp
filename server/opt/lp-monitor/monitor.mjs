@@ -16,6 +16,7 @@ const tokenABI = new Interface(['function decimals() view returns(uint8)']);
 const ALLOWED_METHODS = new Set(['eth_chainId', 'eth_blockNumber', 'eth_getBlockByNumber', 'eth_call']);
 export const DEFAULT_CONFIG = {
   token_id: '2846725', chain_id: 56,
+  manager: MANAGER, factory: FACTORY,
   rpc_urls: ['https://bsc-dataseed.bnbchain.org', 'https://bsc-dataseed.defibit.io', 'https://bsc-dataseed.ninicoin.io'],
   interval_ms: 60000, rpc_timeout_ms: 7000, round_timeout_ms: 50000,
   confirmations: 3, max_block_age_seconds: 120, near_boundary_fraction: 0.1,
@@ -107,20 +108,22 @@ async function call(url, address, abi, name, args, block, cfg, signal) {
 }
 async function readSource(head, block, cfg, signal) {
   const url = head.url;
+  const manager = (cfg.manager || MANAGER).toLowerCase();
+  const factoryContract = (cfg.factory || FACTORY).toLowerCase();
   try {
     const header = await rpc(url, 'eth_getBlockByNumber', [block, false], cfg, signal);
     invariant(header.number === block && /^0x[0-9a-f]{64}$/i.test(header.hash), 'Invalid block header');
     const age = Date.now() / 1000 - Number(BigInt(header.timestamp));
     invariant(age >= -30 && age <= cfg.max_block_age_seconds, `Stale/future block age=${age.toFixed(0)}s`);
     const [owner, position, factory] = await Promise.all([
-      call(url, MANAGER, managerABI, 'ownerOf', [cfg.token_id], block, cfg, signal),
-      call(url, MANAGER, managerABI, 'positions', [cfg.token_id], block, cfg, signal),
-      call(url, MANAGER, managerABI, 'factory', [], block, cfg, signal)
+      call(url, manager, managerABI, 'ownerOf', [cfg.token_id], block, cfg, signal),
+      call(url, manager, managerABI, 'positions', [cfg.token_id], block, cfg, signal),
+      call(url, manager, managerABI, 'factory', [], block, cfg, signal)
     ]);
-    invariant(factory.decoded[0].toLowerCase() === FACTORY, 'Unexpected NFT factory');
+    invariant(factory.decoded[0].toLowerCase() === factoryContract, 'Unexpected NFT factory');
     const p = position.decoded;
     invariant(p[2] !== ZeroAddress && p[3] !== ZeroAddress, 'Empty NFT position');
-    const pool = await call(url, FACTORY, factoryABI, 'getPool', [p[2], p[3], p[4]], block, cfg, signal);
+    const pool = await call(url, factoryContract, factoryABI, 'getPool', [p[2], p[3], p[4]], block, cfg, signal);
     const poolAddress = pool.decoded[0].toLowerCase();
     invariant(poolAddress !== ZeroAddress, 'No Uniswap pool');
     const [slot, dec0, dec1] = await Promise.all([
@@ -138,7 +141,7 @@ async function readSource(head, block, cfg, signal) {
     const price = (Number(sqrt) / 2 ** 96) ** 2 * scale;
     invariant(Number.isFinite(price) && price > 0, 'Invalid human price');
     const sample = {
-      chain_id: cfg.chain_id, token_id: cfg.token_id, manager: MANAGER, factory: FACTORY,
+      chain_id: cfg.chain_id, token_id: cfg.token_id, manager: manager, factory: factoryContract,
       block_number: Number(BigInt(block)), block_hash: header.hash.toLowerCase(), block_timestamp: new Date(Number(BigInt(header.timestamp)) * 1000).toISOString(),
       owner: owner.decoded[0].toLowerCase(), pool: poolAddress,
       token0: p[2].toLowerCase(), token1: p[3].toLowerCase(), decimals0: d0, decimals1: d1,
@@ -185,7 +188,7 @@ function save(file, state) {
 function loadConfig() {
   const file = process.env.LP_MONITOR_CONFIG || '/etc/lp-monitor/config.json';
   const cfg = { ...DEFAULT_CONFIG, ...JSON.parse(fs.readFileSync(file, 'utf8')) };
-  invariant(cfg.chain_id === 56 && cfg.token_id === '2846725', 'This deployment is restricted to BSC NFT #2846725');
+  invariant(cfg.chain_id === 56 && /^\d+$/.test(String(cfg.token_id)), 'BSC token_id required');
   invariant(cfg.rpc_urls.length === 3 && new Set(cfg.rpc_urls).size === 3, 'Three distinct RPC URLs required');
   invariant(cfg.interval_ms === 60000 && cfg.failure_threshold === 3 && cfg.price_alert_percent === 5 && cfg.near_boundary_fraction === 0.1, 'Alert policy must match approved configuration');
   invariant(cfg.trial_hours >= 24 && cfg.trial_hours <= 8760 && cfg.round_timeout_ms < cfg.interval_ms, 'Invalid trial/timeout configuration');
