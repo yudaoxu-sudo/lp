@@ -184,6 +184,56 @@ def collect_okx():
          "tvl_usd":ds.get("tvl_usd"),"vol24":ds.get("vol24"),"chg24":ds.get("chg24")}
     return p, [enrich(s, p)]
 
+
+def collect_onchain():
+    """按 /etc/lp-monitor/*.json 自动收集 value_source=onchain 的仓位。"""
+    out = []
+    for path in sorted(glob.glob("/etc/lp-monitor/*.json")):
+        cfg = load_json(path, {})
+        if cfg.get("value_source") != "onchain" or cfg.get("closed"):
+            continue
+        tid = str(cfg.get("token_id") or "")
+        if not tid:
+            continue
+        log_dir = cfg.get("log_dir") or "/var/log/lp-monitor/" + tid
+        files = sorted(glob.glob(os.path.join(log_dir, "samples-*.jsonl")))
+        if not files:
+            continue
+        rows = tail_jsonl(files[-1], 1000)
+        if not rows:
+            continue
+        d = rows[-1]
+        vf = load_json(cfg.get("value_file", "/var/lib/lp-monitor/" + tid + "/value.json"), {}) or {}
+        value = float(vf.get("total_value_usd") or 0) or None
+        entry = float(cfg.get("entry_value_usd") or 0) or None
+        net = (value / entry - 1) * 100 if value and entry else None
+        om = out_minutes(rows, d["at"], d.get("status", "inside"))
+        pool = d.get("pool") or cfg.get("pool")
+        ds = dexscreener(pool)
+        mgr = str(cfg.get("manager", "")).lower()
+        dex = "uniswap-v3" if mgr == "0x7b8a01b39d58278b5de7e48c8449c9f4f5170613" else "pancakeswap-v3"
+        token0 = str(d.get("token0", "")).lower()
+        inverted = token0 == "0x55d398326f99059ff775485246999027b3197955"
+        p = {
+            "id": "bsc:" + tid, "chain": "bsc", "dex": dex, "nft": tid,
+            "pair": cfg.get("pair", "?"), "category": "meme",
+            "entry_price": cfg.get("entry_price"), "entry_value_usd": entry,
+            "tick_lower": d.get("tick_lower"), "tick_upper": d.get("tick_upper"),
+            "status": d.get("status", "inside"), "price_inverted": inverted,
+        }
+        s = {
+            "at": d["at"], "position_id": p["id"], "status": p.get("status"),
+            "tick": d.get("tick"), "price": d.get("price_token1_per_token0"),
+            "token0": vf.get("token0"), "token1": vf.get("token1"),
+            "value_usd": value, "net_pnl_pct": net, "out_minutes": om,
+            "pool_liquidity": d.get("liquidity"),
+            "our_share_pct": (value / ds["tvl_usd"] * 100 if value and ds.get("tvl_usd") else None),
+            "tvl_usd": ds.get("tvl_usd"), "vol24": ds.get("vol24"), "chg24": ds.get("chg24"),
+            "fees_usd": (float(vf["fees_usd"]) if vf.get("fees_usd") is not None else None),
+        }
+        out.append((p, [enrich(s, p)]))
+    return out
+
 def main():
     c = conn()
     closed = load_json(os.path.join(POLICY_DIR, "closed.json"), {}) or {}
@@ -198,6 +248,13 @@ def main():
             if not c.execute("SELECT 1 FROM actions WHERE position_id=? AND type='withdraw'", (p["id"],)).fetchone():
                 c.execute("INSERT INTO actions(at,position_id,type,level,reason,tx_hash,details) VALUES(?,?,?,?,?,?,?)",
                           (closed[p["id"]].get("at"), p["id"], "withdraw", "P0", "manual/withdraw", closed[p["id"]].get("tx"), json.dumps(closed[p["id"]], ensure_ascii=False)))
+    for p, snaps in collect_onchain():
+        if p["id"] in closed:
+            p["status"] = "closed"
+            p["closed_at"] = closed[p["id"]].get("at")
+        upsert(c, p)
+        for s in snaps:
+            snapshot(c, s)
     c.commit()
     n = c.execute("SELECT COUNT(*) FROM snapshots").fetchone()[0]
     print(json.dumps({"ok":True,"db":DB,"snapshots":n}, ensure_ascii=False))

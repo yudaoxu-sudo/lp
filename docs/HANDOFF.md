@@ -268,3 +268,12 @@ lp exit --nft <id> --liquidity <raw> --token-in <addr> --token-out <addr> --path
 - add-preview：ok，simulation ok，token_id 2864632
 - `lp add --signer binance --dry-run`：plan hash `e6f3f47a`，approvals/calldata 正常
 - 未执行 mint；仓位大小由用户决定
+
+## 2026-10-23 21:35 真实 Binance/Uniswap 加池 + 纳管
+- 真实 mint tx: 0xfd3a16e55d3aed9e98203e204b399988c35c0f40e2a936f944b415beec8686f9
+- NFT 2864636，BTW/USDT Uniswap V3，range 4800..5400，5 USDT 单边
+- 新 monitor `/etc/lp-monitor/2864636.json` active，value $4.99，status above
+- watchlist 加入 BTW/USDT pool
+- ledger 新增 `collect_onchain()`，自动收集 value_source=onchain 的仓位
+- `lp status` 现在同时显示 BTW/USDT 和 BNCB/WBNB
+- backup 配置加入 2864636.json
