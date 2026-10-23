@@ -277,3 +277,14 @@ lp exit --nft <id> --liquidity <raw> --token-in <addr> --token-out <addr> --path
 - ledger 新增 `collect_onchain()`，自动收集 value_source=onchain 的仓位
 - `lp status` 现在同时显示 BTW/USDT 和 BNCB/WBNB
 - backup 配置加入 2864636.json
+
+## 2026-10-23 22:05 increaseLiquidity 真实执行 + 估值修复
+- `exec/increase.py` + `lp increase`
+- 真实 tx: 0x047c8c947db788b0e6cfe506cc1f94f8451e5c13c40a22143cd32794e5048dc8
+- NFT 2864636，liquidity 129156010950055633055 → 154987213140066759666
+  （+25831202190011126611），USDT 减少 1.0，gas 138099 × 83.71 gwei
+- 当时 owed0/owed1=0，这 1 USDT 是新增资金，不是手续费复投
+- 修复 value-onchain token_price：quote token 必须用 priceUsd/priceNative
+  之前 USDT 被当成 BTW 价格，仓位从 $5.99 误报成 $31.80
+- 成本基准从 5.0 更新为 6.0
+- 155 tests

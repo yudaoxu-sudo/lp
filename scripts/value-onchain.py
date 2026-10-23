@@ -32,8 +32,27 @@ def token_price(token):
     try:
         d = _get(f"https://api.dexscreener.com/latest/dex/tokens/{token}")
         pairs = [p for p in (d.get("pairs") or []) if p.get("priceUsd")]
-        pairs.sort(key=lambda p: float((p.get("liquidity") or {}).get("usd") or 0), reverse=True)
-        price = float(pairs[0]["priceUsd"]) if pairs else None
+        best = None
+        best_liq = -1.0
+        for pair in pairs:
+            base = str((pair.get("baseToken") or {}).get("address", "")).lower()
+            quote = str((pair.get("quoteToken") or {}).get("address", "")).lower()
+            try:
+                if base == token:
+                    candidate = float(pair["priceUsd"])
+                elif quote == token:
+                    native = float(pair.get("priceNative") or 0)
+                    if native <= 0:
+                        continue
+                    candidate = float(pair["priceUsd"]) / native
+                else:
+                    continue
+            except (TypeError, ValueError, ZeroDivisionError):
+                continue
+            liq = float((pair.get("liquidity") or {}).get("usd") or 0)
+            if liq > best_liq:
+                best, best_liq = candidate, liq
+        price = best
     except Exception:
         price = None
     PRICE_CACHE[token] = price

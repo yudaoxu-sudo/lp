@@ -53,3 +53,29 @@ def test_amounts_all_token0_below_range():
 def test_amounts_all_token1_above_range():
     a0, a1 = vo.amounts(10**18, 3.0, 1.0, 2.0)
     assert a0 == 0 and a1 > 0
+
+
+def test_token_price_quote_uses_division():
+    vo.PRICE_CACHE.clear()
+    fake = {"pairs": [{
+        "baseToken": {"address": "0x" + "aa" * 20},
+        "quoteToken": {"address": "0x" + "bb" * 20},
+        "priceUsd": "1.78", "priceNative": "1.78",
+        "liquidity": {"usd": 100000},
+    }]}
+    with patch.object(vo, "_get", return_value=fake):
+        p = vo.token_price("0x" + "bb" * 20)
+    assert abs(p - 1.0) < 1e-9
+
+
+def test_token_price_base():
+    vo.PRICE_CACHE.clear()
+    fake = {"pairs": [{
+        "baseToken": {"address": "0x" + "aa" * 20},
+        "quoteToken": {"address": "0x" + "bb" * 20},
+        "priceUsd": "1.78", "priceNative": "1.0",
+        "liquidity": {"usd": 100000},
+    }]}
+    with patch.object(vo, "_get", return_value=fake):
+        p = vo.token_price("0x" + "aa" * 20)
+    assert p == 1.78
