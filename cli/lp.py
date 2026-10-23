@@ -28,6 +28,7 @@ ONCHAINOS = os.environ.get("LP_ONCHAINOS") or "/root/.local/bin/onchainos"
 RPC = os.environ.get("LP_BSC_RPC") or "https://bsc-dataseed.bnbchain.org"
 ADD_EXEC = os.environ.get("LP_ADD_EXEC") or ("/opt/lp-scripts/add_exec.py" if os.path.exists("/opt/lp-scripts/add_exec.py") else os.path.join(ROOT, "exec", "add_exec.py"))
 HELPER = os.environ.get("LP_EXIT_HELPER") or "0xcE819afA4bD15E6c9d23A817e91805e00C6fb3A4"
+CLAIM = os.environ.get("LP_CLAIM") or ("/opt/lp-exec/claim.py" if os.path.exists("/opt/lp-exec/claim.py") else os.path.join(ROOT, "exec", "claim.py"))
 
 
 def _load(path, name):
@@ -135,6 +136,20 @@ def cmd_precheck(a):
 def _run(cmd):
     p = subprocess.run(cmd, text=True)
     return p.returncode
+
+
+def cmd_claim(a):
+    cmd = [sys.executable, CLAIM,
+           "--nft", a.nft, "--wallet", a.wallet, "--signer", a.signer]
+    if a.npm:
+        cmd += ["--npm", a.npm]
+    if a.rpc:
+        cmd += ["--rpc", a.rpc]
+    if a.confirm:
+        cmd += ["--confirm", a.confirm]
+    elif a.dry_run:
+        cmd.append("--dry-run")
+    return _run(cmd)
 
 
 def cmd_watch_add(a):
@@ -377,6 +392,16 @@ def main(argv=None):
     p.add_argument("--days", type=int, default=7)
     p.add_argument("--db")
     p.set_defaults(func=cmd_report)
+
+    p = sub.add_parser("claim", help="领取 V3 LP 手续费（默认 dry-run）")
+    p.add_argument("--nft", required=True)
+    p.add_argument("--wallet", required=True)
+    p.add_argument("--signer", choices=["okx", "binance"], required=True)
+    p.add_argument("--npm", default=None)
+    p.add_argument("--rpc", default=None)
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--confirm", default=None)
+    p.set_defaults(func=cmd_claim)
 
     p = sub.add_parser("watch-add", help="把扫描候选加入 watchlist")
     g = p.add_mutually_exclusive_group(required=True)

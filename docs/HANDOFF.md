@@ -231,3 +231,11 @@ lp exit --nft <id> --liquidity <raw> --token-in <addr> --token-out <addr> --path
 - 采用 GPT 完整版；此前误判为截断，已换回完整版
 - 5 个测试；全仓 134 passed
 - 已用临时 config 实测，未改真实 watchlist
+
+## 2026-10-23 21:10 claim 收手续费
+- `exec/claim.py`：只 collect，不撤流动性、不复投
+- 修复 GPT 版缺 `import argparse`（CLI 必现 NameError）
+- 增加 recipient 必须等于 wallet 的校验，防止手续费发到其他地址
+- `lp claim --nft ... --wallet ... --signer okx --dry-run`
+- BNCB NFT 7702839 dry-run 通过，plan_hash `180b80d6`，未执行
+- 8 个测试；全仓 142 passed
