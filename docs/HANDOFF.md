@@ -216,3 +216,10 @@ lp exit --nft <id> --liquidity <raw> --token-in <addr> --token-out <addr> --path
 - 参数白名单、preview_path realpath 限制、无 shell、tx hash 解析
 - dry-run 已验证命令生成；测试 intent 已清理
 - 测试 5 个
+
+## 2026-10-23 20:25 Intent executor 改为 GPT 版
+- 采用 GPT PART1+PART2 拼装，未使用我自写版本
+- 严格 params 白名单、realpath 防逃逸、数字边界、path 首尾校验
+- dry-run 实测输出正确命令；测试 intent 已清理
+- 6 个 executor 测试；全仓 129 passed
+- `lp-intent-executor.timer` 已重新启用

@@ -1,9 +1,8 @@
-"""intent_executor 离线测试。"""
+"""GPT 版 intent_executor 离线测试。"""
 import importlib.util
 import json
 import os
 import sqlite3
-import subprocess
 import sys
 import tempfile
 
@@ -36,29 +35,39 @@ def preview_file():
 def test_build_add():
     pf = preview_file()
     try:
-        cmd = iexec.build_command("add", {"preview_path": pf, "signer": "okx", "plan_hash": "abcd1234"}, "/usr/local/bin/lp")
-        assert cmd[:4] == ["/usr/local/bin/lp", "add", "--preview", os.path.realpath(pf)]
+        cmd = iexec.build_command("add", {"preview_path": pf, "signer": "okx", "plan_hash": "abcd1234"})
+        assert cmd[1:4] == ["add", "--preview", os.path.realpath(pf)]
         assert "--confirm" in cmd and "abcd1234" in cmd
     finally:
         os.unlink(pf)
 
 
 def test_build_exit():
-    cmd = iexec.build_command("exit", {"nft": "1", "liquidity": "100",
+    cmd = iexec.build_command("exit", {
+        "nft": "1", "liquidity": "100",
         "token_in": "0x" + "11" * 20, "token_out": "0x" + "22" * 20,
-        "path": "0x" + "11" * 20 + ",0x" + "22" * 20}, "/usr/local/bin/lp")
+        "path": "0x" + "11" * 20 + ",0x" + "22" * 20})
     assert cmd[1] == "exit" and "--confirm" in cmd and "1" in cmd
 
 
-def test_dry_run_no_db_change(monkeypatch, capsys):
+def test_reject_unknown_key():
+    try:
+        iexec.build_command("add", {"preview_path": "/tmp/x.json", "signer": "okx",
+                                    "plan_hash": "abcd1234", "extra": 1})
+    except iexec.IntentError as e:
+        assert "白名单" in str(e)
+    else:
+        raise AssertionError("expected IntentError")
+
+
+def test_dry_run_does_not_write(monkeypatch, capsys):
     db = make_db("exit", {"nft": "1", "liquidity": "1",
         "token_in": "0x" + "11" * 20, "token_out": "0x" + "22" * 20,
         "path": "0x" + "11" * 20 + ",0x" + "22" * 20})
     try:
-        monkeypatch.setattr(sys, "argv", ["x", "--db", db, "--dry-run"])
-        assert iexec.main() == 0
-        out = json.loads(capsys.readouterr().out)
-        assert out["executed"][0]["kind"] == "exit"
+        summary = iexec.execute_intents(db_path=db, dry_run=True)
+        assert summary["skipped"][0]["reason"] == "dry-run"
+        assert "command" in summary["skipped"][0]
         c = sqlite3.connect(db)
         assert c.execute("SELECT status FROM intents").fetchone()[0] == "approved"
         c.close()
@@ -66,14 +75,15 @@ def test_dry_run_no_db_change(monkeypatch, capsys):
         os.unlink(db)
 
 
-def test_add_executes_and_records_tx(monkeypatch, capsys):
+def test_execute_success(monkeypatch):
     pf = preview_file()
     db = make_db("add", {"preview_path": pf, "signer": "okx", "plan_hash": "abcd1234"})
     try:
-        monkeypatch.setattr(sys, "argv", ["x", "--db", db, "--once"])
-        monkeypatch.setattr(iexec.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(
-            a[0], 0, "tx 0x" + "ab" * 32 + "\n", ""))
-        assert iexec.main() == 0
+        monkeypatch.setattr(iexec, "_run_command", lambda cmd: {
+            "success": True, "stdout": "tx 0x" + "ab" * 32, "stderr": "",
+            "error": None, "returncode": 0, "interrupted": False})
+        summary = iexec.execute_intents(db_path=db, dry_run=False)
+        assert summary["ok"] is True
         c = sqlite3.connect(db)
         status, tx = c.execute("SELECT status, tx_hash FROM intents").fetchone()
         assert status == "executed" and tx == "0x" + "ab" * 32
@@ -82,11 +92,11 @@ def test_add_executes_and_records_tx(monkeypatch, capsys):
         os.unlink(db); os.unlink(pf)
 
 
-def test_invalid_hash_marks_failed(monkeypatch):
+def test_invalid_marks_failed(monkeypatch):
     db = make_db("add", {"preview_path": "/tmp/x.json", "signer": "okx", "plan_hash": "ZZZ"})
     try:
-        monkeypatch.setattr(sys, "argv", ["x", "--db", db, "--once"])
-        assert iexec.main() == 0
+        summary = iexec.execute_intents(db_path=db, dry_run=False)
+        assert summary["ok"] is False
         c = sqlite3.connect(db)
         assert c.execute("SELECT status FROM intents").fetchone()[0] == "failed"
         c.close()
