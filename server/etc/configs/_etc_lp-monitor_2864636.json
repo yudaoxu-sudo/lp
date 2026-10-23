@@ -1,0 +1,31 @@
+{
+  "token_id": "2864636",
+  "chain_id": 56,
+  "rpc_urls": [
+    "https://bsc-dataseed.bnbchain.org",
+    "https://bsc-dataseed.defibit.io",
+    "https://bsc-dataseed.ninicoin.io"
+  ],
+  "interval_ms": 60000,
+  "rpc_timeout_ms": 7000,
+  "round_timeout_ms": 50000,
+  "confirmations": 3,
+  "max_block_age_seconds": 120,
+  "near_boundary_fraction": 0.1,
+  "price_alert_percent": 5,
+  "failure_threshold": 3,
+  "trial_hours": 8760,
+  "webhook_url": "REDACTED",
+  "telegram_bot_token": "REDACTED",
+  "telegram_chat_id": "REDACTED",
+  "state_dir": "/var/lib/lp-monitor/2864636",
+  "log_dir": "/var/log/lp-monitor/2864636",
+  "entry_usd": 5.0,
+  "pair": "BTW/USDT",
+  "entry_price": 1.7429,
+  "entry_value_usd": 5.0,
+  "value_file": "/var/lib/lp-monitor/2864636/value.json",
+  "manager": "0x7b8A01B39D58278b5DE7e48c8449c9f4F5170613",
+  "factory": "0xdB1d10011AD0Ff90774D0C6Bb92e5C5c8b4461F7",
+  "value_source": "onchain"
+}

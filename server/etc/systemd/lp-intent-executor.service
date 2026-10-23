@@ -1,0 +1,7 @@
+[Unit]
+Description=Execute approved LP intents
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/lp-exec/intent_executor.py --once
