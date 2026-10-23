@@ -56,7 +56,7 @@ def test_duplicate_rejected():
         try:
             wp.promote(cpath, candidates()[0])
         except ValueError as e:
-            assert "已在" in str(e)
+            assert "已存在" in str(e)
         else:
             raise AssertionError("expected duplicate error")
     finally:

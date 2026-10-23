@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 # watchlist/promote.py
 
 """从扫描候选中选择一个池，原子写入 watchlist 配置。"""
@@ -29,18 +30,11 @@ def _read_json(path, label):
 
     try:
         with open(path, "r", encoding="utf-8") as handle:
-            return json.load(
-                handle,
-                parse_constant=_reject_constant,
-            )
+            return json.load(handle, parse_constant=_reject_constant)
     except FileNotFoundError as exc:
-        raise FileNotFoundError(
-            "{}不存在：{}".format(label, path)
-        ) from exc
+        raise FileNotFoundError("{}不存在：{}".format(label, path)) from exc
     except (ValueError, UnicodeError, RecursionError) as exc:
-        raise ValueError(
-            "{} JSON 非法或不是有效 UTF-8：{}".format(label, path)
-        ) from exc
+        raise ValueError("{} JSON 非法或不是有效 UTF-8：{}".format(label, path)) from exc
 
 
 def _text(value):
@@ -56,38 +50,29 @@ def _pool_address(value):
 def _number(value, name, positive):
     if isinstance(value, bool):
         raise ValueError("{} 必须是有效数值".format(name))
-
     try:
         result = float(value)
     except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError("{} 必须是有效数值".format(name)) from exc
-
     if not math.isfinite(result):
         raise ValueError("{} 必须是有限数值".format(name))
-
     if positive and result <= 0:
         raise ValueError("{} 必须大于零".format(name))
-
     if not positive and result < 0:
         raise ValueError("{} 不能小于零".format(name))
-
     return result
 
 
 def load_candidates(path):
     """读取扫描文件，返回 top 列表。"""
     payload = _read_json(path, "扫描文件")
-
     if not isinstance(payload, dict):
         raise ValueError("扫描文件顶层必须是 JSON 对象")
-
     top = payload.get("top")
     if not isinstance(top, list):
         raise ValueError("扫描文件必须包含 top 数组")
-
     if any(not isinstance(candidate, dict) for candidate in top):
         raise ValueError("扫描文件 top 中的每一项必须是对象")
-
     return top
 
 
@@ -95,44 +80,27 @@ def find_candidate(candidates, *, pool=None, symbol=None):
     """按 pool 或 symbol 大小写不敏感地唯一匹配。"""
     if (pool is None) == (symbol is None):
         raise ValueError("必须且只能指定 pool 或 symbol 之一")
-
     if not isinstance(candidates, list):
         raise ValueError("candidates 必须是列表")
-
     if any(not isinstance(candidate, dict) for candidate in candidates):
         raise ValueError("candidates 中的每一项必须是对象")
 
     if pool is not None:
         selector = _pool_address(pool).lower()
-        matches = [
-            candidate
-            for candidate in candidates
-            if _text(candidate.get("pool")).lower() == selector
-        ]
+        matches = [c for c in candidates if _text(c.get("pool")).lower() == selector]
         field = "pool"
     else:
         selector = _text(symbol)
         if not selector:
             raise ValueError("symbol 必须是非空字符串")
-
         selector = selector.casefold()
-        matches = [
-            candidate
-            for candidate in candidates
-            if _text(candidate.get("symbol")).casefold() == selector
-        ]
+        matches = [c for c in candidates if _text(c.get("symbol")).casefold() == selector]
         field = "symbol"
 
     if not matches:
         raise ValueError("没有匹配的候选：{}".format(field))
-
     if len(matches) != 1:
-        raise ValueError(
-            "{} 匹配到 {} 个候选，无法唯一确定".format(
-                field, len(matches)
-            )
-        )
-
+        raise ValueError("{} 匹配到 {} 个候选，无法唯一确定".format(field, len(matches)))
     return matches[0]
 
 
@@ -141,58 +109,37 @@ def _load_config(path):
         config = _read_json(path, "watchlist 配置")
     except FileNotFoundError:
         return []
-
     if not isinstance(config, list):
         raise ValueError("watchlist 配置必须是 JSON 数组")
-
     if any(not isinstance(item, dict) for item in config):
         raise ValueError("watchlist 配置必须是 list[dict]")
-
     return config
 
 
 def _atomic_write(path, payload):
     path = os.path.abspath(os.path.expanduser(os.fspath(path)))
     parent = os.path.dirname(path)
-
-    # 先完成序列化，避免无效数据触碰目标文件。
-    content = json.dumps(
-        payload,
-        ensure_ascii=False,
-        allow_nan=False,
-        indent=2,
-    ) + "\n"
-
+    content = json.dumps(payload, ensure_ascii=False, allow_nan=False, indent=2) + "\n"
     os.makedirs(parent, mode=0o750, exist_ok=True)
-
     descriptor, temporary = tempfile.mkstemp(
-        prefix="." + os.path.basename(path) + ".",
-        suffix=".tmp",
-        dir=parent,
+        prefix="." + os.path.basename(path) + ".", suffix=".tmp", dir=parent
     )
-
     try:
         try:
             os.fchmod(descriptor, 0o640)
         except OSError:
-            # mkstemp 默认权限为 0600，无法调整时保留更严格的权限。
             pass
-
         handle = os.fdopen(descriptor, "w", encoding="utf-8")
         descriptor = None
-
         with handle:
             handle.write(content)
             handle.flush()
             os.fsync(handle.fileno())
-
         os.replace(temporary, path)
         temporary = None
-
     finally:
         if descriptor is not None:
             os.close(descriptor)
-
         if temporary is not None:
             try:
                 os.unlink(temporary)
@@ -225,65 +172,48 @@ def promote(config_path, candidate, fee=None):
         selected_fee = candidate.get("fee")
     if selected_fee is None:
         selected_fee = 0.0
-
     selected_fee = _number(selected_fee, "fee", positive=False)
 
-    # 不推断报价币。symbol 含 "/" 时原样保留；
-    # symbol 缺失时使用已验证非空的 name。
     pair = symbol or name
 
-    # 按规范：symbol 已含 "/" 时原样保留；否则直接用 symbol/name，
-    # 不推断报价币。这里 pair 只用于 watchlist 展示。
+    config_path = os.path.abspath(os.path.expanduser(os.fspath(config_path)))
     config = _load_config(config_path)
-    for item in config:
-        if (
-            _text(item.get("chain")).lower() == chain
-            and _text(item.get("pool")).lower() == pool.lower()
-        ):
-            raise ValueError("该池已在 watchlist 中")
 
-    entry = {
-        "chain": chain,
-        "pair": pair,
-        "pool": pool,
-        "fee": selected_fee,
-    }
-    config.append(entry)
-    _atomic_write(config_path, config)
-    return config
+    for existing in config:
+        same_chain = _text(existing.get("chain")).casefold() == chain.casefold()
+        same_pool = _text(existing.get("pool")).lower() == pool.lower()
+        if same_chain and same_pool:
+            raise ValueError("watchlist 已存在同链、同 pool 的记录")
+
+    entry = {"chain": chain, "pair": pair, "pool": pool, "fee": selected_fee}
+    updated = config + [entry]
+    _atomic_write(config_path, updated)
+    return updated
 
 
 def main(argv=None):
-    parser = JSONArgumentParser(
-        description="从扫描候选中提升一个池到 watchlist"
-    )
-    parser.add_argument("--config", default="/opt/lp-watch/config.json")
-    parser.add_argument("--candidates", default=DEFAULT_CANDIDATES_PATH)
-    group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument("--pool")
-    group.add_argument("--symbol")
-    parser.add_argument("--fee", type=float, default=None)
+    parser = JSONArgumentParser(description="将唯一匹配的扫描候选加入 watchlist")
+    parser.add_argument("--config", required=True, help="watchlist 配置文件路径")
+    parser.add_argument("--candidates", default=DEFAULT_CANDIDATES_PATH, help="扫描结果 JSON 路径")
+    selector = parser.add_mutually_exclusive_group(required=True)
+    selector.add_argument("--pool", help="按池地址唯一匹配")
+    selector.add_argument("--symbol", help="按 symbol 唯一匹配")
+    parser.add_argument("--fee", help="覆盖候选 fee，例如 0.01；不进行百分比换算")
 
     try:
         args = parser.parse_args(argv)
         candidates = load_candidates(args.candidates)
-        candidate = find_candidate(
-            candidates, pool=args.pool, symbol=args.symbol
-        )
-        config = promote(args.config, candidate, fee=args.fee)
-        print(json.dumps({
-            "ok": True,
-            "promoted": config[-1],
-            "count": len(config),
-        }, ensure_ascii=False))
-        return 0
-    except Exception as exc:
-        print(json.dumps({
-            "ok": False,
-            "error": str(exc),
-        }, ensure_ascii=False), file=sys.stderr)
-        return 2
+        candidate = find_candidate(candidates, pool=args.pool, symbol=args.symbol)
+        updated = promote(args.config, candidate, fee=args.fee)
+        result = {"ok": True, "promoted": updated[-1], "count": len(updated)}
+        exit_code = 0
+    except (OSError, ValueError, TypeError) as exc:
+        result = {"ok": False, "error": str(exc)}
+        exit_code = 1
+
+    print(json.dumps(result, ensure_ascii=False, allow_nan=False, separators=(",", ":")))
+    return exit_code
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())
