@@ -188,3 +188,11 @@ lp exit --nft <id> --liquidity <raw> --token-in <addr> --token-out <addr> --path
 - BTW：entry 10.93 → realized 10.249，-0.68（-6.2%）
 - GSTOCK：entry 11.26 → realized 12.17，+0.91（+8.1%）
 - 修复 ledger 定时器覆盖已关闭仓位 entry 的问题：config.closed 时 collect_binance 跳过
+
+## 2026-10-23 19:45 State API
+- `api/state_api.py`，只读，绑定 127.0.0.1:8787
+- 端点：/health /positions /realized /alerts /candidates
+- Bearer token 在 `/etc/lp-state-api.env`（600）
+- systemd `lp-state-api.service`，PYTHONPATH=/opt/lp-analyze
+- 已用 curl 验证 health/positions/realized
+- 外部 agent 应走 SSH 隧道或带 token 的反代，不要直接公网暴露
