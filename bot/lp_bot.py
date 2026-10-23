@@ -523,6 +523,7 @@ def handle(text, chat_id):
         return ("LP bot 命令：\n"
                 "/status 当前仓位\n"
                 "/report 7 天报表\n"
+                "/range <token> [amount] [days] 区间建议\n"
                 "/exit <nft> <tokenIn> <tokenOut> <path> [liquidity] [--manager 0x…] [--mins a,b,c] 预览撤池\n"
                 "/confirm <nft> 真正执行\n"
                 "preflight 会检查 owner/manager/全额流动性/path/V2 深度/minOut，不通过直接拒绝。")
@@ -532,6 +533,40 @@ def handle(text, chat_id):
 
     if cmd == "/report":
         return run([LP, "report", "--days", "7"])[:4000]
+
+    if cmd == "/range":
+        if len(parts) < 2:
+            return "用法：/range <token> [amount_usd] [days]"
+        token = parts[1]
+        amount = parts[2] if len(parts) > 2 else "100"
+        days = parts[3] if len(parts) > 3 else "7"
+        out = run([LP, "range", token, "--amount", amount, "--days", days, "--json"])
+        try:
+            data = json.loads(out)
+        except Exception:
+            return out[:4000]
+        p = data.get("pool") or {}
+        rec = data.get("recommended") or {}
+        lines = [
+            "LP 区间建议（只读）",
+            f"池子：{p.get('dex')} {p.get('address')}",
+            f"价格：{data.get('current_price'):.8g} {p.get('price_unit', '')}",
+            f"TVL：${p.get('tvl_usd', 0):,.0f}  24h：${p.get('volume_24h_usd', 0):,.0f}  fee：{p.get('fee', 0)*100:.2f}%",
+            "",
+            f"推荐：{rec.get('lower'):.8g} – {rec.get('upper'):.8g}（宽 {rec.get('width_pct'):.1f}%）",
+            f"tick：{rec.get('tick_lower')} – {rec.get('tick_upper')}",
+            f"APR：{rec.get('apr', 0)*100:,.1f}%  出界：{rec.get('out_of_range_prob', 0)*100:.1f}%  边界 IL：{rec.get('il_at_boundary', 0)*100:.1f}%",
+        ]
+        for i, alt in enumerate(data.get("alternatives") or [], 1):
+            lines.append(
+                f"备选 {i}：{alt['lower']:.8g} – {alt['upper']:.8g}  "
+                f"宽 {alt['width_pct']:.1f}%  APR {alt['apr']*100:,.1f}%  "
+                f"出界 {alt['out_of_range_prob']*100:.1f}%"
+            )
+        if data.get("warnings"):
+            lines.append("")
+            lines += [f"! {w}" for w in data["warnings"][:3]]
+        return "\n".join(lines)[:4000]
 
     if cmd == "/exit":
         try:

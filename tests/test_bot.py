@@ -290,3 +290,24 @@ def test_confirm_rechecks_preflight(monkeypatch):
     out = bot.handle("/confirm 1", "1")
     assert "拒绝执行" in out and "now unsafe" in out
     assert saved["data"] != {}
+
+
+def test_range(monkeypatch):
+    import json
+    setup_cfg(monkeypatch)
+    payload = {
+        "pool": {"dex": "uniswap-bsc", "address": "0x" + "aa" * 20,
+                 "price_unit": "USDT/MEME", "tvl_usd": 100000,
+                 "volume_24h_usd": 50000, "fee": 0.0025},
+        "current_price": 1.0,
+        "recommended": {"lower": 0.8, "upper": 1.2, "tick_lower": -100,
+                        "tick_upper": 100, "width_pct": 40.0, "apr": 1.2,
+                        "out_of_range_prob": 0.2, "il_at_boundary": 0.05},
+        "alternatives": [],
+        "warnings": ["test warning"],
+    }
+    monkeypatch.setattr(bot, "run", lambda cmd, timeout=180: json.dumps(payload))
+    out = bot.handle("/range 0x" + "11" * 20 + " 50", "1")
+    assert "LP 区间建议" in out
+    assert "推荐" in out and "tick" in out
+    assert "test warning" in out
