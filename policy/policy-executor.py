@@ -17,6 +17,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+import urllib.parse
 
 DB = os.environ.get("LP_LEDGER_DB", "/var/lib/lp-ledger/ledger.db")
 PLAN = os.environ.get("LP_EXECUTOR_PLAN", "/var/lib/lp-policy/executor-plan.json")
@@ -210,6 +211,25 @@ def build_plan(c):
     return plan
 
 
+def notify(text):
+    try:
+        cfg = json.load(open("/etc/lp-monitor/7702839.json"))
+    except Exception:
+        try:
+            cfg = json.load(open("/etc/lp-monitor/2846725.json"))
+        except Exception:
+            return
+    token = cfg.get("telegram_bot_token")
+    chat = cfg.get("telegram_chat_id")
+    if not token or not chat:
+        return
+    try:
+        data = urllib.parse.urlencode({"chat_id": chat, "text": text, "disable_web_page_preview": "true"}).encode()
+        urllib.request.urlopen("https://api.telegram.org/bot%s/sendMessage" % token, data=data, timeout=10).read()
+    except Exception:
+        pass
+
+
 def run_json(argv):
     p = subprocess.run(argv, capture_output=True, text=True, timeout=120)
     try:
@@ -294,7 +314,11 @@ def execute(plan, confirm):
                   (iso(), pid, "policy_exit", "pending", st, None,
                    json.dumps({"state": st, "phase": "reserved", "nft": item["nft"]})))
         c.commit()
-        tx = send(item["wallet"], item["tx"])
+        try:
+            tx = send(item["wallet"], item["tx"])
+        except Exception as e:
+            notify("【LP 自动执行失败】%s %s\n%s" % (item["name"], st, str(e)[:200]))
+            raise
         c.execute("UPDATE actions SET tx_hash=?, details=? WHERE id=(SELECT MAX(id) FROM actions WHERE position_id=? AND type='policy_exit')",
                   (tx, json.dumps({"state": st, "phase": "broadcast", "nft": item["nft"]}), pid))
         c.commit()
@@ -302,6 +326,7 @@ def execute(plan, confirm):
         c.execute("UPDATE actions SET level='success', details=? WHERE tx_hash=?", 
                   (json.dumps({"state": st, "phase": "confirmed", "nft": item["nft"]}), tx))
         c.commit()
+        notify("【LP 自动执行】%s %s\n撤出 liquidity %s\ntx %s" % (item["name"], st, item["liquidity_remove"], tx))
         print(f"confirmed {pid} {tx}")
     c.close()
 

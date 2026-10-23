@@ -125,6 +125,8 @@ def main():
             continue
         if cfg.get("value_source") != "onchain":
             continue
+        if cfg.get("closed"):
+            continue
         try:
             out = compute(cfg)
             write_value(cfg, out)

@@ -143,3 +143,13 @@ lp exit --nft <id> --liquidity <raw> --token-in <addr> --token-out <addr> --path
 - systemd：`lp-policy-executor.timer` 每 5 分钟 `--auto`
 - 当前：BTW 已有 16:16 执行记录，自动器会跳过；BNCB in_range
 - 测试：`tests/test_policy_executor.py` 4/4
+
+## 2026-10-23 16:40 BTW 全撤
+- decrease tx：`0xa1f4d327…0d9b`
+- collect tx：`0x2065a33d…a792`
+- 收到约 1.6245 BTW + 1.439 USDT
+- 随后 4.14 BTW → USDT，约 6.77 USDT
+- 最终：BTW 0，USDT 约 30.79
+- ledger：`bsc:2846725` status=closed，closed.json 已记录
+- `lp-monitor@2846725` 已停止/禁用；config 标记 closed
+- 只剩余 BNCB/WBNB 仓位
