@@ -239,3 +239,10 @@ lp exit --nft <id> --liquidity <raw> --token-in <addr> --token-out <addr> --path
 - `lp claim --nft ... --wallet ... --signer okx --dry-run`
 - BNCB NFT 7702839 dry-run 通过，plan_hash `180b80d6`，未执行
 - 8 个测试；全仓 142 passed
+
+## 2026-10-23 21:12 真实 claim 执行
+- tx: 0xe2c6dcb273afd058d848d9a19df60acd61cc31e6b937d50a3a5bfa24f3bf230d
+- status: 1，gasUsed 178803，gasPrice 0.05 gwei
+- 实收：BNCB +0.000315643，WBNB +0.00000260857
+- 估值约 $0.0037；gas 约 0.00000894 BNB ≈ $0.0067
+- 这笔手续费低于 gas，小仓位不适合频繁 claim
