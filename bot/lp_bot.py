@@ -530,6 +530,7 @@ def handle(text, chat_id):
                 "/report 7 天报表\n"
                 "/range <token> [amount] [days] 区间建议\n"
                 "/add <pool> <amount> <lower> <upper> [wallet] 加池预览\n"
+                "/planadd <token> <amount> [wallet] 区间+加池一键预览\n"
                 "/addconfirm <hash8> 执行加池\n"
                 "/exit <nft> <tokenIn> <tokenOut> <path> [liquidity] [--manager 0x…] [--mins a,b,c] 预览撤池\n"
                 "/confirm <nft> 真正执行\n"
@@ -612,6 +613,38 @@ def handle(text, chat_id):
                             "manager": pf["manager"], "tranches": pf["tranches"],
                             "mins": pf["mins"], "at": int(time.time())})
         return (out[:3000] + f"\n\n已保存待确认。回复 /confirm {nft} 真正执行。")
+
+    if cmd == "/planadd":
+        pos_args, opts = _split_opts(parts[1:])
+        if len(pos_args) < 2:
+            return "用法：/planadd <token> <amount> [wallet]"
+        token, amount = pos_args[0], pos_args[1]
+        wallet = pos_args[2] if len(pos_args) > 2 else opts.get("wallet", OKX)
+        out = run([LP, "plan-add", token, "--amount", amount, "--wallet", wallet, "--json"])
+        try:
+            data = json.loads(out)
+        except Exception:
+            return out[:4000]
+        save_json(ADD_PREVIEW, data["preview"])
+        class Plan:
+            stdout = ""
+        try:
+            p = subprocess.run([sys.executable, ADD_EXEC, "--preview", ADD_PREVIEW, "--dry-run"],
+                               capture_output=True, text=True, timeout=120)
+            line = (p.stdout or "").splitlines()[0]
+            plan_hash = line.split("plan hash:")[1].split()[0]
+        except Exception as e:
+            return f"计划生成失败：{e}"
+        save_json(PENDING_ADD, {"preview": ADD_PREVIEW, "plan_hash": plan_hash,
+                                "wallet": wallet, "at": int(time.time())})
+        r = data["range"]; pv = data["preview"]
+        return ("一键加池预览：\n"
+                f"池子 {r['pool']}\n"
+                f"区间 {r['tick_lower']} → {r['tick_upper']}（宽 {r['width_pct']:.1f}%）\n"
+                f"APR {r['apr']*100:,.1f}%  出界 {r['out_of_range_prob']*100:.1f}%\n"
+                f"需要 {pv['amount0_raw']} / {pv['amount1_raw']}（raw）\n"
+                f"计划 hash：{plan_hash}\n"
+                f"回复 /addconfirm {plan_hash} 执行；60 分钟内有效。")
 
     if cmd == "/add":
         try:

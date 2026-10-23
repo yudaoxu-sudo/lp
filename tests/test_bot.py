@@ -341,3 +341,27 @@ def test_add_preview_and_confirm(monkeypatch):
     assert "TX_OK" in out2
     assert calls[-1][:2] == [bot.LP, "add"]
     assert "--confirm" in calls[-1] and "deadbeef" in calls[-1]
+
+
+def test_planadd_preview(monkeypatch):
+    import json
+    setup_cfg(monkeypatch)
+    saved = {}
+    payload = {
+        "ok": True,
+        "range": {"pool": "0x" + "aa" * 20, "tick_lower": -52150, "tick_upper": -46000,
+                  "width_pct": 62.4, "apr": 11.9, "out_of_range_prob": 0.02,
+                  "il_at_boundary": 0.08},
+        "preview": {"amount0_raw": 1, "amount1_raw": 2, "npm": "0x" + "bb" * 20,
+                    "simulation": {"ok": False, "error": "STF"}},
+    }
+    monkeypatch.setattr(bot, "run", lambda cmd, timeout=180: json.dumps(payload))
+    monkeypatch.setattr(bot, "save_json", lambda p, d: saved.update({"path": p, "data": d}))
+    class Plan:
+        stdout = "plan hash: cafe1234  (pass --confirm cafe1234 to execute)\n"
+    monkeypatch.setattr(bot.subprocess, "run", lambda *a, **k: Plan())
+
+    out = bot.handle("/planadd 0x" + "11" * 20 + " 0.02", "1")
+    assert "一键加池预览" in out and "cafe1234" in out
+    assert "-52150" in out
+    assert saved["data"]["plan_hash"] == "cafe1234"

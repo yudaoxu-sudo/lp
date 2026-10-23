@@ -174,3 +174,10 @@ lp exit --nft <id> --liquidity <raw> --token-in <addr> --token-out <addr> --path
 - `lp status` 的 BNCB TVL 不再显示 `-`
 - executor Telegram 通知已发测试消息验证
 - 测试 95 个
+
+## 2026-10-23 19:15 区间→加池一键
+- 新增 `analyze/range_to_add.py`：range_advisor + add_preview 编排，只读
+- `lp plan-add <token> --amount --wallet`：一条命令出区间+加池预览
+- Bot `/planadd <token> <amount>`：返回区间、金额、计划 hash；`/addconfirm` 执行
+- range_advisor 降级：fee 未知时按费率推断 tickSpacing；DexScreener 缺 decimals 时按 18 推断并 warning
+- 已用 BNCB 0.02 实测预览（未执行，pending 已清理）

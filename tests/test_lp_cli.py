@@ -141,3 +141,25 @@ def test_cmd_add_preview_json(monkeypatch, capsys):
     assert lp.cmd_add_preview(a) == 0
     data = json.loads(capsys.readouterr().out)
     assert data["dex"] == "uniswap"
+
+
+def test_cmd_plan_add_json(monkeypatch, capsys):
+    import json
+    from types import SimpleNamespace
+    import analyze.range_to_add as rta
+
+    monkeypatch.setattr(rta, "plan_add", lambda *a, **k: {
+        "ok": True,
+        "range": {"pool": "0x" + "aa" * 20, "tick_lower": -100, "tick_upper": 100,
+                  "width_pct": 40.0, "apr": 1.2, "out_of_range_prob": 0.2,
+                  "il_at_boundary": 0.05},
+        "preview": {"amount0_raw": 1, "amount1_raw": 2, "npm": "0x" + "bb" * 20,
+                    "simulation": {"ok": False, "error": "STF"}},
+        "warnings": [],
+    })
+    a = SimpleNamespace(token="0x" + "11" * 20, amount=20.0, wallet="0x" + "33" * 20,
+                        chain="bsc", pool=None, days=7.0, prob=0.75,
+                        risk="balanced", slippage_bps=50, json=True)
+    assert lp.cmd_plan_add(a) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["range"]["tick_lower"] == -100

@@ -137,6 +137,35 @@ def _run(cmd):
     return p.returncode
 
 
+def cmd_plan_add(a):
+    """区间建议 + 加池预览一步生成，不签名。"""
+    try:
+        from analyze.range_to_add import plan_add
+    except Exception as e:
+        print(f"range_to_add import failed: {e}", file=sys.stderr)
+        return 2
+    try:
+        out = plan_add(
+            a.token, a.amount, a.wallet, chain=a.chain, pool=a.pool,
+            holding_days=a.days, target_prob=a.prob, risk=a.risk,
+            slippage_bps=a.slippage_bps,
+        )
+    except Exception as e:
+        print(f"plan-add failed: {e}", file=sys.stderr)
+        return 2
+    if a.json:
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+        return 0
+    r = out["range"]; p = out["preview"]
+    print(f"池子   {r['pool']}")
+    print(f"区间   {r['tick_lower']} → {r['tick_upper']}（宽 {r['width_pct']:.1f}%）")
+    print(f"APR    {r['apr']*100:,.1f}%   出界 {r['out_of_range_prob']*100:.1f}%   IL {r['il_at_boundary']*100:.1f}%")
+    print(f"需要   {p['amount0_raw']} / {p['amount1_raw']}（raw）")
+    print(f"NPM    {p['npm']}")
+    print(f"模拟   {'ok' if p['simulation']['ok'] else '未通过：' + str(p['simulation']['error'])[:120]}")
+    return 0
+
+
 def cmd_add(a):
     cmd = [sys.executable, ADD_EXEC, "--preview", a.preview, "--signer", a.signer]
     if a.confirm:
@@ -304,6 +333,19 @@ def main(argv=None):
     p.add_argument("--days", type=int, default=7)
     p.add_argument("--db")
     p.set_defaults(func=cmd_report)
+
+    p = sub.add_parser("plan-add", help="区间建议+加池预览（只读）")
+    p.add_argument("token")
+    p.add_argument("--amount", type=float, required=True)
+    p.add_argument("--wallet", required=True)
+    p.add_argument("--chain", default="bsc")
+    p.add_argument("--pool", default=None)
+    p.add_argument("--days", type=float, default=7.0)
+    p.add_argument("--prob", type=float, default=0.75)
+    p.add_argument("--risk", choices=["conservative", "balanced", "aggressive"], default="balanced")
+    p.add_argument("--slippage-bps", type=int, default=50)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_plan_add)
 
     p = sub.add_parser("add", help="执行已预览的加池（授权+mint）")
     p.add_argument("--preview", required=True)

@@ -204,10 +204,6 @@ def _tick_spacing(family, fee, assumed_fee, explicit):
     if spacing is not None:
         return spacing
 
-    # 费率未知时，不把默认手续费进一步当成已验证 tickSpacing。
-    if assumed_fee:
-        return None
-
     mapping = {
         "pancake": {100: 1, 500: 10, 2500: 50, 3000: 60, 10000: 200},
         "uniswap": {100: 1, 500: 10, 2500: 50, 3000: 60, 10000: 200},
@@ -284,9 +280,20 @@ def _build_pool(
     other = quote if base_is_target else base
     target_token = base if base_is_target else quote
     warnings = []
+    for token in (token0, token1):
+        if token.get("decimals") is None:
+            token["decimals"] = 18
+            _warn(
+                warnings,
+                "DexScreener 未提供 {} decimals，按 18 推断；tick 需链上复核。".format(
+                    token.get("symbol") or token.get("address")
+                ),
+            )
 
     if assumed_fee:
         _warn(warnings, "fee 未知：按 0.25% 估算，需核实真实费率。")
+    if assumed_fee and spacing is not None:
+        _warn(warnings, "tickSpacing 按费率和 DEX 规则推断，未链上验证。")
 
     _warn(
         warnings,

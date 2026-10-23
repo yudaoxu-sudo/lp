@@ -102,7 +102,5 @@ def test_output_is_json_serializable():
     assert "fee_income_fraction" in text
 
 
-def test_assumed_fee_has_no_ticks():
-    out = run(make_pool(fee_assumed=True, tick_spacing=None))
-    assert out["recommended"]["tick_lower"] is None
-    assert any("tick" in w for w in out["warnings"])
+def test_assumed_fee_infers_spacing():
+    assert ra._tick_spacing("uniswap", 0.0025, True, None) == 50
