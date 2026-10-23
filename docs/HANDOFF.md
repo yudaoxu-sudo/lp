@@ -101,3 +101,12 @@ lp exit --nft <id> --liquidity <raw> --token-in <addr> --token-out <addr> --path
 
 ### 监控自愈已完成（原 P2）
 - 10:43–11:10 那种“停了没人拉”的空窗，现在最多 5 分钟会被 healthcheck 自动拉起
+
+## 新仓位（2026-10-23 15:44）
+- BNCB/WBNB，Pancake V3 0.25%，NFT `7702839`
+- owner：OKX 钱包 `0x30b2…c866`
+- 区间：`-51700 → -46450`，entry ~$9.86，当前 inside
+- 建仓：约 0.8797 BNCB + 0.006701 WBNB
+- 监控：`lp-monitor@7702839`，已 enable；monitor 已支持按 config 指定 manager/factory
+- 账本：`bsc:7702839` 初始快照已写入；value 定时更新待补
+- 软止损 -10% ≈ $8.87，硬止损 -18% ≈ $8.09
