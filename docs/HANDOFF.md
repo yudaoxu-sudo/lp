@@ -246,3 +246,10 @@ lp exit --nft <id> --liquidity <raw> --token-in <addr> --token-out <addr> --path
 - 实收：BNCB +0.000315643，WBNB +0.00000260857
 - 估值约 $0.0037；gas 约 0.00000894 BNB ≈ $0.0067
 - 这笔手续费低于 gas，小仓位不适合频繁 claim
+
+## 2026-10-23 21:20 claim 增加 owed/gas 预览
+- dry-run 现在返回 token0/token1/owed0/owed1 + gas/gas_price_wei/gas_cost_wei
+- confirm 前也会估算 gas
+- 保留 recipient == wallet 的安全校验（GPT 新版漏掉了，已补回）
+- BNCB 7702839 当前 owed0=0 owed1=0，gas 205997，gas_cost 0.0000103 BNB
+- 9 个 claim 测试；全仓 143 passed

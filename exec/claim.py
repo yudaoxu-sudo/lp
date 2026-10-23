@@ -264,7 +264,27 @@ def _check_position(rpc, nft, npm, wallet, block="latest"):
     if not 0 < liquidity <= MAX_UINT128:
         raise ClaimError("仓位 liquidity 必须大于零且符合 uint128")
 
-    return owner
+    if fields[2] >= 1 << 160 or fields[3] >= 1 << 160:
+        raise ClaimError("positions 返回的 token 地址无效")
+
+    token0 = _address("0x" + format(fields[2], "040x"), "token0")
+    token1 = _address("0x" + format(fields[3], "040x"), "token1")
+    owed0 = fields[10]
+    owed1 = fields[11]
+
+    if not 0 <= owed0 <= MAX_UINT128:
+        raise ClaimError("owed0 超出 uint128 范围")
+    if not 0 <= owed1 <= MAX_UINT128:
+        raise ClaimError("owed1 超出 uint128 范围")
+
+    return {
+        "owner": owner,
+        "token0": token0,
+        "token1": token1,
+        "liquidity": liquidity,
+        "owed0": owed0,
+        "owed1": owed1,
+    }
 
 
 def plan(nft, npm, recipient, wallet, signer, rpc_url):
@@ -284,23 +304,52 @@ def plan(nft, npm, recipient, wallet, signer, rpc_url):
 
     block = rpc.call("eth_blockNumber", [])
     _quantity(block, "block_number")
-    owner = _check_position(rpc, nft, npm, wallet, block)
+    position = _check_position(rpc, nft, npm, wallet, block)
 
     result = {
         "chain": "bsc",
         "npm": npm,
         "nft": str(nft),
-        "owner": owner,
+        "owner": position["owner"],
         "recipient": recipient,
         "wallet": wallet,
         "signer": signer,
         "calldata": build_collect_data(nft, recipient),
+        "token0": position["token0"],
+        "token1": position["token1"],
+        "owed0": str(position["owed0"]),
+        "owed1": str(position["owed1"]),
     }
     result["plan_hash"] = hashlib.sha256(
         canonical(result).encode("utf-8")
     ).hexdigest()[:8]
 
     return result
+
+
+def estimate_gas(claim_plan, rpc):
+    gas = _quantity(
+        rpc.call(
+            "eth_estimateGas",
+            [{
+                "from": claim_plan["wallet"],
+                "to": claim_plan["npm"],
+                "data": claim_plan["calldata"],
+                "value": "0x0",
+            }],
+        ),
+        "gas",
+    )
+    gas_price_wei = _quantity(
+        rpc.call("eth_gasPrice", []),
+        "gas_price_wei",
+    )
+
+    return {
+        "gas": gas,
+        "gas_price_wei": gas_price_wei,
+        "gas_cost_wei": gas * gas_price_wei,
+    }
 
 
 def _json_documents(text):
@@ -672,17 +721,31 @@ def main(argv=None):
         )
 
         if args.confirm is None:
+            gas_estimate = estimate_gas(
+                claim_plan,
+                RPC(args.rpc),
+            )
             output = {
                 "ok": True,
                 "dry_run": True,
                 "plan": claim_plan,
                 "plan_hash": claim_plan["plan_hash"],
+                "gas": gas_estimate,
+                "note": (
+                    "owed0/owed1 是本次 collect 可领取的原始数量；"
+                    "请自行按价格判断是否覆盖 gas"
+                ),
             }
         else:
             if not hmac.compare_digest(
                 args.confirm, claim_plan["plan_hash"]
             ):
                 raise ClaimError("--confirm 与 plan_hash 不匹配")
+
+            gas_estimate = estimate_gas(
+                claim_plan,
+                RPC(args.rpc),
+            )
 
             submission_started = True
             transaction_hash = submit(
@@ -704,6 +767,7 @@ def main(argv=None):
                 "status": _quantity(
                     receipt["status"], "receipt.status"
                 ),
+                "gas": gas_estimate,
             }
 
         exit_code = 0

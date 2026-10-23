@@ -32,8 +32,16 @@ class FakeRPC:
                 return "0x" + word(int(WALLET, 16))
             if data.startswith("0x99fbab88"):
                 words = [0] * 12
+                words[2] = int("0x" + "22" * 20, 16)
+                words[3] = int("0x" + "33" * 20, 16)
                 words[7] = 100
+                words[10] = 7
+                words[11] = 8
                 return "0x" + "".join(word(x) for x in words)
+        if method == "eth_estimateGas":
+            return "0x2bf20"
+        if method == "eth_gasPrice":
+            return "0x2faf080"
         raise AssertionError(method)
 
 
@@ -54,6 +62,8 @@ def test_plan(monkeypatch):
     assert p["nft"] == str(NFT)
     assert len(p["plan_hash"]) == 8
     assert p["calldata"] == claim.build_collect_data(NFT, WALLET)
+    assert p["owed0"] == "7" and p["owed1"] == "8"
+    assert p["token0"] == "0x" + "22" * 20
 
 
 def test_plan_hash_is_recomputable(monkeypatch):
@@ -77,6 +87,15 @@ def test_submit_rejects_recipient_mismatch(monkeypatch):
         assert "recipient" in str(e)
     else:
         raise AssertionError("expected ClaimError")
+
+
+def test_estimate_gas(monkeypatch):
+    monkeypatch.setattr(claim, "RPC", FakeRPC)
+    p = claim.plan(NFT, NPM, WALLET, WALLET, "okx", "http://x")
+    g = claim.estimate_gas(p, FakeRPC("http://x"))
+    assert g["gas"] == 180000
+    assert g["gas_price_wei"] == 50000000
+    assert g["gas_cost_wei"] == 9000000000000
 
 
 def test_submit_rejects_bad_confirm():
