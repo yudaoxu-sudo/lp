@@ -92,6 +92,7 @@ def report_rows(days=7, db_path=None):
                    (SELECT COUNT(*) FROM actions a WHERE a.position_id=p.id AND a.at >= datetime('now', ?)) AS actions
             FROM positions p JOIN snapshots s ON s.position_id=p.id
             WHERE s.at=(SELECT MAX(s2.at) FROM snapshots s2 WHERE s2.position_id=p.id)
+              AND COALESCE(p.status,'') != 'closed'
             ORDER BY p.id
         """, (since,)).fetchall()
         return rows
