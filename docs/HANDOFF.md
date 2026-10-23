@@ -159,3 +159,11 @@ lp exit --nft <id> --liquidity <raw> --token-in <addr> --token-out <addr> --path
 - `/addconfirm <hash8>`：调用 lp add 执行；60 分钟有效
 - 签名钱包按地址识别：OKX `0x30b2…` / 旧币安 `0x9d6c…`
 - 已 dry-run 验证：BNCB/WBNB 0.02，hash `fbc2505e`（未执行，已清理 pending）
+
+## 2026-10-23 17:20 误报告警修复
+- 外部看门狗仍检查已关闭的 `lp-monitor@2846725`，把“监控未运行”误报成“服务器不可达”
+- healthcheck 也写死 2846725 的 state，导致“仓位监控无成功快照”
+- 已改为：动态选择 active/enabled 的 `lp-monitor@*`，state 路径随之变化
+- `lp-value.timer` 检查改为 `lp-value-onchain.timer`
+- 本地 watchdog 改为检查任意 active `lp-monitor@*`
+- 手动跑 healthcheck / watchdog 均 exit 0

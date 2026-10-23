@@ -5,12 +5,10 @@
 # 测试开关：LP_HEALTHCHECK_DRY_RUN=1 只打印动作；LP_HEALTHCHECK_NO_SEND=1 不发电报
 set -euo pipefail
 CFG=/etc/lp-monitor/config.json
-STATE=/var/lib/lp-monitor/2846725/state.json
 SCAN=/var/log/lp-scan/latest.json
 MAINT=/etc/lp-maintenance
 DRY=${LP_HEALTHCHECK_DRY_RUN:-0}
 NO_SEND=${LP_HEALTHCHECK_NO_SEND:-0}
-MONITOR_UNIT=lp-monitor@2846725
 TOKEN=$(python3 -c "import json;print(json.load(open('$CFG'))['telegram_bot_token'])")
 CHAT=$(python3 -c "import json;print(json.load(open('$CFG'))['telegram_chat_id'])")
 send() {
@@ -22,6 +20,15 @@ monitor_active() {
   systemctl list-units --type=service --state=active --no-legend "lp-monitor@*" | wc -l | tr -d " "
 }
 
+MONITOR_UNIT=$(systemctl list-units --type=service --state=active --no-legend "lp-monitor@*" | awk '{print $1}' | head -1)
+if [ -z "$MONITOR_UNIT" ]; then
+  MONITOR_UNIT=$(systemctl list-unit-files --type=service --state=enabled "lp-monitor@*" 2>/dev/null | awk '{print $1}' | head -1)
+fi
+STATE=""
+if [ -n "$MONITOR_UNIT" ]; then
+  STATE="/var/lib/lp-monitor/${MONITOR_UNIT#lp-monitor@}/state.json"
+fi
+
 problems=()
 healed=()
 healed_monitor=0
@@ -32,6 +39,8 @@ if [ "$active" -lt 1 ]; then
     problems+=("没有活跃的 lp-monitor@ 实例（维护模式，不自动拉起）")
   elif [ "$DRY" = "1" ]; then
     healed+=("[dry-run] 会启动 $MONITOR_UNIT")
+  elif [ -z "$MONITOR_UNIT" ]; then
+    problems+=("没有可启动的 lp-monitor@ 实例（无 enabled unit）")
   elif systemctl start "$MONITOR_UNIT" 2>/dev/null; then
     sleep 2
     if [ "$(monitor_active)" -ge 1 ]; then
@@ -48,7 +57,7 @@ fi
 failed=$(systemctl list-units --type=service --state=failed --no-legend "lp-monitor@*" | wc -l | tr -d " ")
 [ "$failed" -eq 0 ] || problems+=("有 lp-monitor@ 实例处于 failed")
 
-for unit in lp-value.timer lp-scan.timer; do
+for unit in lp-value-onchain.timer lp-scan.timer; do
   if systemctl is-active --quiet "$unit"; then
     continue
   fi
@@ -68,7 +77,10 @@ for unit in lp-value.timer lp-scan.timer; do
 done
 
 now=$(date +%s)
-last=$(python3 -c "import json;print(json.load(open('$STATE')).get('last_success_at') or '')" 2>/dev/null || true)
+last=""
+if [ -n "$STATE" ]; then
+  last=$(python3 -c "import json;print(json.load(open('$STATE')).get('last_success_at') or '')" 2>/dev/null || true)
+fi
 if [ -n "$last" ]; then
   ts=$(date -d "$last" +%s 2>/dev/null || echo 0)
   if [ $((now-ts)) -gt 300 ] && [ "$healed_monitor" -eq 0 ]; then
