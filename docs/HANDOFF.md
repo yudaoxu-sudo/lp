@@ -121,3 +121,11 @@ lp exit --nft <id> --liquidity <raw> --token-in <addr> --token-out <addr> --path
 - BTW/USDT：$8.52，-11.3%，已跌破软止损 -10%；硬止损 $7.87，继续持有
 - BNCB/WBNB：$9.86，+0.0%，inside；policy 已识别 `bsc:7702839`
 - lp-policy / lp-value-onchain / lp-monitor@7702839 均 active
+
+## 2026-10-23 16:16 BTW 软止损已执行（50%）
+- decreaseLiquidity tx：`0x3c15ad5f…c9bd2e`
+- collect tx：`0xb475f75e…defe1e`
+- 剩余 liquidity：`6730200594903180252`（原来的一半）
+- 收到：`1.7005766815003976 BTW` + `1.5942890476993587 USDT`
+- 剩余仓位 entry basis 调整为 `$4.80`；硬止损仍按剩余仓位 -18%
+- 动作已写入 ledger actions：`soft_stop` / `deleverage`
