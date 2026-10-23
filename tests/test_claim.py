@@ -133,3 +133,22 @@ def test_extract_tx_hash_single():
         pass
     else:
         raise AssertionError("expected ClaimError")
+
+
+def test_binance_uses_inputData(monkeypatch):
+    monkeypatch.setattr(claim, "RPC", FakeRPC)
+    p = claim.plan(NFT, NPM, WALLET, WALLET, "binance", "http://x")
+    calls = []
+
+    def fake_run(cmd, broadcasting=False):
+        calls.append(cmd)
+        if "preview" in cmd:
+            return '{"data":{"requestId":"req1"}}'
+        return '{"data":{"txHash":"0x' + "ab" * 32 + '"}}'
+
+    monkeypatch.setattr(claim, "_run_wallet_command", fake_run)
+    monkeypatch.setattr(claim, "_preflight", lambda plan, rpc: None)
+    tx = claim.submit(p, p["plan_hash"], "http://x")
+    assert tx == "0x" + "ab" * 32
+    assert calls[0][0] == claim.BINANCE_CLI and "--inputData" in calls[0]
+    assert "--input-data" not in calls[0]

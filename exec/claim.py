@@ -564,7 +564,7 @@ def submit(claim_plan, confirmation, rpc_url):
             "contract-call",
             "--chain", "bsc",
             "--to", npm,
-            "--input-data", expected_data,
+            "--inputData", expected_data,
         ]
         output = _run_wallet_command(
             command, broadcasting=True
@@ -578,7 +578,7 @@ def submit(claim_plan, confirmation, rpc_url):
             "--binanceChainId", "56",
             "--from", wallet,
             "--to", npm,
-            "--input-data", expected_data,
+            "--inputData", expected_data,
         ]
         preview_output = _run_wallet_command(preview_command)
         request_id = _extract_request_id(preview_output)

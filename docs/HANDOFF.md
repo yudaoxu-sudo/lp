@@ -253,3 +253,10 @@ lp exit --nft <id> --liquidity <raw> --token-in <addr> --token-out <addr> --path
 - 保留 recipient == wallet 的安全校验（GPT 新版漏掉了，已补回）
 - BNCB 7702839 当前 owed0=0 owed1=0，gas 205997，gas_cost 0.0000103 BNB
 - 9 个 claim 测试；全仓 143 passed
+
+## 2026-10-23 21:25 add/claim 币安参数审查
+- `baw contract-call preview` 只接受 `--inputData`（camelCase）
+- add_exec 原本正确；claim 的 binance 分支误用了 `--input-data`，已修
+- 补 2 个测试锁住参数名：claim binance / add_exec run_binance
+- Uniswap BTW/USDT 池确认：0xF7B5a9B7Ef764606f900C9c1db39aFc682049bc4，fee 3000
+- 全仓 145 tests

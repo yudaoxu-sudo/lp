@@ -43,3 +43,19 @@ def test_dry_run_does_not_send():
         assert "not sending" in r.stdout
     finally:
         os.unlink(path)
+
+
+def test_run_binance_uses_inputData(monkeypatch):
+    calls = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append(cmd)
+        if "preview" in cmd:
+            return subprocess.CompletedProcess(cmd, 0, '{"data":{"requestId":"r1"}}', "")
+        return subprocess.CompletedProcess(cmd, 0, '{"data":{"txHash":"0x' + "ab" * 32 + '"}}', "")
+
+    monkeypatch.setattr(add_exec.subprocess, "run", fake_run)
+    tx = add_exec.run_binance("0x" + "99" * 20, "0x" + "aa" * 20, "0x1234")
+    assert tx == "0x" + "ab" * 32
+    assert "--inputData" in calls[0] and "--input-data" not in calls[0]
+    assert calls[1][:3] == [add_exec.BAW, "contract-call", "execute"]
