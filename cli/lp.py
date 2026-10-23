@@ -137,6 +137,23 @@ def _run(cmd):
     return p.returncode
 
 
+def cmd_watch_add(a):
+    try:
+        from watchlist.promote import load_candidates, find_candidate, promote
+    except Exception as e:
+        print(f"watchlist import failed: {e}", file=sys.stderr)
+        return 2
+    try:
+        cands = load_candidates(a.candidates)
+        candidate = find_candidate(cands, pool=a.pool, symbol=a.symbol)
+        config = promote(a.config, candidate, fee=a.fee)
+    except Exception as e:
+        print(f"watch-add failed: {e}", file=sys.stderr)
+        return 2
+    print(json.dumps({"ok": True, "promoted": config[-1], "count": len(config)}, ensure_ascii=False))
+    return 0
+
+
 def cmd_plan_add(a):
     """区间建议 + 加池预览一步生成，不签名。"""
     try:
@@ -360,6 +377,15 @@ def main(argv=None):
     p.add_argument("--days", type=int, default=7)
     p.add_argument("--db")
     p.set_defaults(func=cmd_report)
+
+    p = sub.add_parser("watch-add", help="把扫描候选加入 watchlist")
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--pool")
+    g.add_argument("--symbol")
+    p.add_argument("--config", default="/opt/lp-watch/config.json")
+    p.add_argument("--candidates", default="/var/log/lp-scan/latest.json")
+    p.add_argument("--fee", type=float, default=None)
+    p.set_defaults(func=cmd_watch_add)
 
     p = sub.add_parser("plan-add", help="区间建议+加池预览（只读）")
     p.add_argument("token")

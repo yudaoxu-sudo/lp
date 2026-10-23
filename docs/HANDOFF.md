@@ -223,3 +223,11 @@ lp exit --nft <id> --liquidity <raw> --token-in <addr> --token-out <addr> --path
 - dry-run 实测输出正确命令；测试 intent 已清理
 - 6 个 executor 测试；全仓 129 passed
 - `lp-intent-executor.timer` 已重新启用
+
+## 2026-10-23 21:00 watchlist 自动提升
+- `watchlist/promote.py`：从 `/var/log/lp-scan/latest.json` 找候选，校验后原子写入 watchlist
+- `lp watch-add --pool ...` 或 `--symbol ...`
+- 校验 chain/pool/liq/vol24h，拒绝重复；临时文件 + os.replace
+- GPT 写到 `pair = symbol or name` 截断；我补了 `_load_config`、去重、写入和 CLI
+- 5 个测试；全仓 134 passed
+- 已用临时 config 实测，未改真实 watchlist
