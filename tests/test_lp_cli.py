@@ -117,3 +117,27 @@ def test_cmd_range_json(monkeypatch, capsys):
     assert lp.cmd_range(a) == 0
     data = json.loads(capsys.readouterr().out)
     assert data["recommended"]["tick_lower"] == -100
+
+
+def test_cmd_add_preview_json(monkeypatch, capsys):
+    import json
+    from types import SimpleNamespace
+    import analyze.add_preview as ap
+
+    monkeypatch.setattr(ap, "preview", lambda *a, **k: {
+        "dex": "uniswap", "pool": "0x" + "aa" * 20, "npm": "0x" + "bb" * 20,
+        "fee": 10000, "tick_spacing": 200, "tick": 5293,
+        "tick_lower": -1600, "tick_upper": 12600,
+        "token0": {"symbol": "BTW", "decimals": 18},
+        "token1": {"symbol": "USDT", "decimals": 18},
+        "amount0_raw": 1, "amount1_raw": 2, "amount0_min_raw": 1, "amount1_min_raw": 2,
+        "simulation": {"ok": False, "error": "STF", "token_id": None},
+        "calldata": "0x" + "88" * 20,
+    })
+    a = SimpleNamespace(pool="0x" + "aa" * 20, amount=20.0, tick_lower=-1600,
+                        tick_upper=12600, wallet="0x" + "99" * 20,
+                        token_in="0x" + "55" * 20, slippage_bps=50,
+                        rpc="http://localhost", dex=None, json=True)
+    assert lp.cmd_add_preview(a) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["dex"] == "uniswap"

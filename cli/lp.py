@@ -135,6 +135,38 @@ def _run(cmd):
     return p.returncode
 
 
+def cmd_add_preview(a):
+    """只读加池预览：算数量、生成 calldata、eth_call 模拟；不签名。"""
+    try:
+        from analyze.add_preview import preview
+    except Exception as e:
+        print(f"add_preview import failed: {e}", file=sys.stderr)
+        return 2
+    try:
+        out = preview(
+            a.pool, a.amount, a.tick_lower, a.tick_upper, a.wallet,
+            token_in=a.token_in, slippage_bps=a.slippage_bps,
+            rpc=a.rpc, dex=a.dex,
+        )
+    except Exception as e:
+        print(f"add-preview failed: {e}", file=sys.stderr)
+        return 2
+    if a.json:
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+        return 0
+    t0, t1 = out["token0"], out["token1"]
+    print(f"池子   {out['dex']} {out['pool']}  fee {out['fee']/10000:.2f}%  tick {out['tick']}")
+    print(f"区间   {out['tick_lower']} → {out['tick_upper']}  (spacing {out['tick_spacing']})")
+    print(f"需要   {out['amount0_raw']/10**t0['decimals']:.8g} {t0['symbol']} + "
+          f"{out['amount1_raw']/10**t1['decimals']:.8g} {t1['symbol']}")
+    print(f"最小   {out['amount0_min_raw']/10**t0['decimals']:.8g} {t0['symbol']} + "
+          f"{out['amount1_min_raw']/10**t1['decimals']:.8g} {t1['symbol']}")
+    print(f"NPM    {out['npm']}")
+    print(f"模拟   {'ok tokenId ' + str(out['simulation']['token_id']) if out['simulation']['ok'] else '未通过：' + str(out['simulation']['error'])[:160]}")
+    print("calldata:", out["calldata"][:66] + "…")
+    return 0
+
+
 def cmd_range(a):
     """只读 LP 区间建议；不生成交易。"""
     try:
@@ -261,6 +293,19 @@ def main(argv=None):
     p.add_argument("--days", type=int, default=7)
     p.add_argument("--db")
     p.set_defaults(func=cmd_report)
+
+    p = sub.add_parser("add-preview", help="加池只读预览（不签名）")
+    p.add_argument("--pool", required=True)
+    p.add_argument("--amount", type=float, required=True)
+    p.add_argument("--tick-lower", type=int, required=True)
+    p.add_argument("--tick-upper", type=int, required=True)
+    p.add_argument("--wallet", required=True)
+    p.add_argument("--token-in", default="0x55d398326f99059ff775485246999027b3197955")
+    p.add_argument("--slippage-bps", type=int, default=50)
+    p.add_argument("--dex", choices=["pancake", "uniswap"], default=None)
+    p.add_argument("--rpc", default=RPC)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_add_preview)
 
     p = sub.add_parser("range", help="LP 区间建议（只读）")
     p.add_argument("token")
