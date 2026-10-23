@@ -129,3 +129,9 @@ lp exit --nft <id> --liquidity <raw> --token-in <addr> --token-out <addr> --path
 - 收到：`1.7005766815003976 BTW` + `1.5942890476993587 USDT`
 - 剩余仓位 entry basis 调整为 `$4.80`；硬止损仍按剩余仓位 -18%
 - 动作已写入 ledger actions：`soft_stop` / `deleverage`
+
+## 2026-10-23 16:20 估值口径修复
+- BTW 改为 `value_source=onchain`：只算 LP NFT，不再用 Binance `deFiTotalValue`
+- `lp-value.timer` 已停用；统一由 `lp-value-onchain.timer` 每 60 秒更新
+- BTW 剩余仓位：$4.12，-14.2%；BNCB：$9.89，+0.3%
+- policy 状态：BTW soft_stop，BNCB in_range
