@@ -303,6 +303,27 @@ def cmd_status(a):
     return 0
 
 
+def cmd_realized(a):
+    from analyze.realized import rows, summary
+    r = rows(a.db or DB, a.days)
+    if a.json:
+        print(json.dumps({"rows": r, "summary": summary(r)}, ensure_ascii=False, indent=2))
+        return 0
+    if not r:
+        print("没有已平仓记录")
+        return 0
+    print(f"{'仓位':<14}{'入场':>9}{'回款':>9}{'PnL':>9}{'%':>8}{'平仓':>22}")
+    for x in r:
+        e = f"${x['entry_usd']:.2f}" if x["entry_usd"] is not None else "-"
+        v = f"${x['realized_usd']:.2f}" if x["realized_usd"] is not None else "-"
+        p = f"${x['pnl_usd']:+.2f}" if x["pnl_usd"] is not None else "-"
+        pct = f"{x['pnl_pct']:+.1f}%" if x["pnl_pct"] is not None else "-"
+        print(f"{x['pair'][:12]:<14}{e:>9}{v:>9}{p:>9}{pct:>8}{(x['closed_at'] or '-')[:19]:>22}")
+    s = summary(r)
+    print(f"\n合计 入场 ${s['total_entry_usd'] or 0:.2f}  回款 ${s['total_realized_usd'] or 0:.2f}  PnL ${s['total_pnl_usd'] or 0:+.2f}")
+    return 0
+
+
 def cmd_report(a):
     print(fmt_report(report_rows(a.days, a.db)))
     return 0
@@ -328,6 +349,12 @@ def main(argv=None):
     p = sub.add_parser("status", help="当前持仓")
     p.add_argument("--db")
     p.set_defaults(func=cmd_status)
+
+    p = sub.add_parser("realized", help="已平仓 PnL")
+    p.add_argument("--days", type=int, default=365)
+    p.add_argument("--db", default=None)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_realized)
 
     p = sub.add_parser("report", help="周期报表")
     p.add_argument("--days", type=int, default=7)

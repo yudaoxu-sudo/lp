@@ -163,3 +163,20 @@ def test_cmd_plan_add_json(monkeypatch, capsys):
     assert lp.cmd_plan_add(a) == 0
     data = json.loads(capsys.readouterr().out)
     assert data["range"]["tick_lower"] == -100
+
+
+def test_cmd_realized_json(monkeypatch, capsys):
+    import json
+    from types import SimpleNamespace
+    import analyze.realized as r
+
+    monkeypatch.setattr(r, "rows", lambda db, days: [{
+        "id": "bsc:1", "pair": "A/USDT", "entry_usd": 10.0,
+        "realized_usd": 12.0, "pnl_usd": 2.0, "pnl_pct": 20.0,
+        "closed_at": "2026-10-23T00:00:00+00:00",
+        "realized_at": "2026-10-23T00:00:00+00:00", "missing": False,
+    }])
+    a = SimpleNamespace(db=None, days=365, json=True)
+    assert lp.cmd_realized(a) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["summary"]["total_pnl_usd"] == 2.0

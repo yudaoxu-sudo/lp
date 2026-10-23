@@ -181,3 +181,10 @@ lp exit --nft <id> --liquidity <raw> --token-in <addr> --token-out <addr> --path
 - Bot `/planadd <token> <amount>`：返回区间、金额、计划 hash；`/addconfirm` 执行
 - range_advisor 降级：fee 未知时按费率推断 tickSpacing；DexScreener 缺 decimals 时按 18 推断并 warning
 - 已用 BNCB 0.02 实测预览（未执行，pending 已清理）
+
+## 2026-10-23 19:30 已实现 PnL 报表
+- `analyze/realized.py` + `lp realized --days N [--json]`
+- positions 新增 `realized_usd` / `realized_at`
+- BTW：entry 10.93 → realized 10.249，-0.68（-6.2%）
+- GSTOCK：entry 11.26 → realized 12.17，+0.91（+8.1%）
+- 修复 ledger 定时器覆盖已关闭仓位 entry 的问题：config.closed 时 collect_binance 跳过
