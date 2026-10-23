@@ -116,3 +116,8 @@ lp exit --nft <id> --liquidity <raw> --token-in <addr> --token-out <addr> --path
 - `lp add --preview <json> --signer okx|binance --confirm <hash8>`：授权+mint
 - `lp-value-onchain.timer`：每 60 秒更新非币安钱包仓位 value.json + ledger 快照
 - 已实测：BNCB/WBNB NFT 7702839，$10，monitor active
+
+## 2026-10-23 16:05 状态
+- BTW/USDT：$8.52，-11.3%，已跌破软止损 -10%；硬止损 $7.87，继续持有
+- BNCB/WBNB：$9.86，+0.0%，inside；policy 已识别 `bsc:7702839`
+- lp-policy / lp-value-onchain / lp-monitor@7702839 均 active
