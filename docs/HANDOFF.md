@@ -135,3 +135,11 @@ lp exit --nft <id> --liquidity <raw> --token-in <addr> --token-out <addr> --path
 - `lp-value.timer` 已停用；统一由 `lp-value-onchain.timer` 每 60 秒更新
 - BTW 剩余仓位：$4.12，-14.2%；BNCB：$9.89，+0.3%
 - policy 状态：BTW soft_stop，BNCB in_range
+
+## 自动执行器（2026-10-23 16:35）
+- `policy/policy-executor.py`：读 `policy_state` 表，soft_stop 撤 50%，hard_stop 全撤
+- 通过 multicall 原子执行 decreaseLiquidity + collect，不 swap、不 burn
+- BTW 走 `baw`，BNCB 走 `onchainos`；一 state 一 episode 只执行一次
+- systemd：`lp-policy-executor.timer` 每 5 分钟 `--auto`
+- 当前：BTW 已有 16:16 执行记录，自动器会跳过；BNCB in_range
+- 测试：`tests/test_policy_executor.py` 4/4
