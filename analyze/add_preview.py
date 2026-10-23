@@ -212,6 +212,7 @@ def preview(pool, amount, tick_lower, tick_upper, wallet, token_in=None, slippag
 
     return {
         "ok": True,
+        "wallet": wallet.lower(),
         "dex": pool["dex"],
         "pool": pool["pool"],
         "npm": pool["npm"],

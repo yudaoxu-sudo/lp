@@ -110,3 +110,9 @@ lp exit --nft <id> --liquidity <raw> --token-in <addr> --token-out <addr> --path
 - 监控：`lp-monitor@7702839`，已 enable；monitor 已支持按 config 指定 manager/factory
 - 账本：`bsc:7702839` 初始快照已写入；value 定时更新待补
 - 软止损 -10% ≈ $8.87，硬止损 -18% ≈ $8.09
+
+## 加池执行层（2026-10-23 16:00）
+- `lp add-preview`：Pancake/Uniswap V3，只读，算数量+calldata+eth_call
+- `lp add --preview <json> --signer okx|binance --confirm <hash8>`：授权+mint
+- `lp-value-onchain.timer`：每 60 秒更新非币安钱包仓位 value.json + ledger 快照
+- 已实测：BNCB/WBNB NFT 7702839，$10，monitor active

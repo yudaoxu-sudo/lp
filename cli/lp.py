@@ -26,6 +26,7 @@ LPEXEC = os.environ.get("LP_LPEXEC") or ("/opt/lp-exec/lpexec.mjs" if os.path.ex
 CAST = os.environ.get("LP_CAST") or os.path.expanduser("~/.foundry/bin/cast")
 ONCHAINOS = os.environ.get("LP_ONCHAINOS") or "/root/.local/bin/onchainos"
 RPC = os.environ.get("LP_BSC_RPC") or "https://bsc-dataseed.bnbchain.org"
+ADD_EXEC = os.environ.get("LP_ADD_EXEC") or ("/opt/lp-scripts/add_exec.py" if os.path.exists("/opt/lp-scripts/add_exec.py") else os.path.join(ROOT, "exec", "add_exec.py"))
 HELPER = os.environ.get("LP_EXIT_HELPER") or "0xcE819afA4bD15E6c9d23A817e91805e00C6fb3A4"
 
 
@@ -133,6 +134,15 @@ def cmd_precheck(a):
 def _run(cmd):
     p = subprocess.run(cmd, text=True)
     return p.returncode
+
+
+def cmd_add(a):
+    cmd = [sys.executable, ADD_EXEC, "--preview", a.preview, "--signer", a.signer]
+    if a.confirm:
+        cmd += ["--confirm", a.confirm]
+    if a.dry_run:
+        cmd.append("--dry-run")
+    return _run(cmd)
 
 
 def cmd_add_preview(a):
@@ -293,6 +303,13 @@ def main(argv=None):
     p.add_argument("--days", type=int, default=7)
     p.add_argument("--db")
     p.set_defaults(func=cmd_report)
+
+    p = sub.add_parser("add", help="执行已预览的加池（授权+mint）")
+    p.add_argument("--preview", required=True)
+    p.add_argument("--signer", choices=["okx", "binance"], default="okx")
+    p.add_argument("--confirm", default="")
+    p.add_argument("--dry-run", action="store_true")
+    p.set_defaults(func=cmd_add)
 
     p = sub.add_parser("add-preview", help="加池只读预览（不签名）")
     p.add_argument("--pool", required=True)
