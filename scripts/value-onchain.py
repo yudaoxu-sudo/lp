@@ -40,6 +40,40 @@ def token_price(token):
     return price
 
 
+def pool_metrics(pool):
+    """DexScreener pair metrics: tvl / 24h volume / 24h change."""
+    if not pool:
+        return {}
+    pool = str(pool).lower()
+    cache_key = "pool:" + pool
+    if cache_key in PRICE_CACHE:
+        return PRICE_CACHE[cache_key]
+    try:
+        d = _get(f"https://api.dexscreener.com/latest/dex/pairs/bsc/{pool}")
+        p = (d.get("pairs") or [{}])[0]
+        tvl = float((p.get("liquidity") or {}).get("usd") or 0) or None
+        vol = float((p.get("volume") or {}).get("h24") or 0) or None
+        chg = (p.get("priceChange") or {}).get("h24")
+        out = {"tvl_usd": tvl, "vol24": vol,
+               "chg24": float(chg) if chg is not None else None}
+    except Exception:
+        out = {}
+    PRICE_CACHE[cache_key] = out
+    return out
+
+
+def range_metrics(tick, lower, upper):
+    """Position range position and out-of-range status from ticks."""
+    if tick is None or lower is None or upper is None or upper <= lower:
+        return None, None, None
+    pos = (tick - lower) / (upper - lower)
+    if pos > 1:
+        return pos, "out_above", (1.0001 ** (tick - upper) - 1) * 100
+    if pos < 0:
+        return pos, "out_below", (1 - 1.0001 ** (-(lower - tick))) * 100
+    return pos, "in_range", 0.0
+
+
 def amounts(liquidity, sqrt_p, tick_lower, tick_upper):
     a = 1.0001 ** (tick_lower / 2.0)
     b = 1.0001 ** (tick_upper / 2.0)
@@ -69,6 +103,9 @@ def compute(cfg):
     if p0 is None or p1 is None:
         raise RuntimeError(f"missing price token0={p0} token1={p1}")
     value = a0 * p0 + a1 * p1
+    metrics = pool_metrics(sample.get("pool"))
+    rpos, pstatus, outp = range_metrics(
+        sample.get("tick"), sample.get("tick_lower"), sample.get("tick_upper"))
     return {
         "at": datetime.now(timezone.utc).isoformat(),
         "total_value_usd": round(value, 4),
@@ -77,6 +114,13 @@ def compute(cfg):
         "price0": p0, "price1": p1,
         "tick": sample.get("tick"),
         "status": sample.get("status"),
+        "pool_liquidity": liquidity,
+        "range_pos": rpos,
+        "price_status": pstatus,
+        "out_pct": outp,
+        "tvl_usd": metrics.get("tvl_usd"),
+        "vol24": metrics.get("vol24"),
+        "chg24": metrics.get("chg24"),
     }
 
 
@@ -101,6 +145,8 @@ def ledger_snapshot(cfg, out):
     pid = f"bsc:{cfg['token_id']}"
     entry = float(cfg.get("entry_value_usd") or 0) or None
     net = (out["total_value_usd"] / entry - 1) * 100 if entry else None
+    tvl = out.get("tvl_usd")
+    share = (out["total_value_usd"] / tvl * 100) if tvl else None
     conn.execute(
         """INSERT OR REPLACE INTO snapshots(at,position_id,status,tick,price,token0,token1,
            value_usd,net_pnl_pct,out_minutes,pool_liquidity,our_share_pct,tvl_usd,
@@ -108,7 +154,9 @@ def ledger_snapshot(cfg, out):
            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (out["at"], pid, out.get("status"), out.get("tick"), None,
          out["token0"], out["token1"], out["total_value_usd"], net, 0,
-         None, None, None, None, "in_range", 0, None, None, None),
+         out.get("pool_liquidity"), share, tvl,
+         out.get("range_pos"), out.get("price_status"), out.get("out_pct"),
+         None, out.get("vol24"), out.get("chg24")),
     )
     conn.commit()
     conn.close()

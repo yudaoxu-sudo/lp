@@ -167,3 +167,10 @@ lp exit --nft <id> --liquidity <raw> --token-in <addr> --token-out <addr> --path
 - `lp-value.timer` 检查改为 `lp-value-onchain.timer`
 - 本地 watchdog 改为检查任意 active `lp-monitor@*`
 - 手动跑 healthcheck / watchdog 均 exit 0
+
+## 2026-10-23 18:00 value-onchain 补 TVL/区间指标
+- 从 DexScreener pair 取 tvl_usd/vol24/chg24，写入 value.json 和 ledger 快照
+- 补 range_pos / price_status / out_pct
+- `lp status` 的 BNCB TVL 不再显示 `-`
+- executor Telegram 通知已发测试消息验证
+- 测试 95 个
