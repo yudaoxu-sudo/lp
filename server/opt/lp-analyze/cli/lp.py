@@ -29,6 +29,7 @@ RPC = os.environ.get("LP_BSC_RPC") or "https://bsc-dataseed.bnbchain.org"
 ADD_EXEC = os.environ.get("LP_ADD_EXEC") or ("/opt/lp-scripts/add_exec.py" if os.path.exists("/opt/lp-scripts/add_exec.py") else os.path.join(ROOT, "exec", "add_exec.py"))
 HELPER = os.environ.get("LP_EXIT_HELPER") or "0xcE819afA4bD15E6c9d23A817e91805e00C6fb3A4"
 CLAIM = os.environ.get("LP_CLAIM") or ("/opt/lp-exec/claim.py" if os.path.exists("/opt/lp-exec/claim.py") else os.path.join(ROOT, "exec", "claim.py"))
+INCREASE = os.environ.get("LP_INCREASE") or ("/opt/lp-exec/increase.py" if os.path.exists("/opt/lp-exec/increase.py") else os.path.join(ROOT, "exec", "increase.py"))
 
 
 def _load(path, name):
@@ -136,6 +137,23 @@ def cmd_precheck(a):
 def _run(cmd):
     p = subprocess.run(cmd, text=True)
     return p.returncode
+
+
+def cmd_increase(a):
+    cmd = [sys.executable, INCREASE,
+           "--nft", a.nft, "--wallet", a.wallet, "--signer", a.signer,
+           "--amount0", a.amount0, "--amount1", a.amount1]
+    if a.npm:
+        cmd += ["--npm", a.npm]
+    if a.rpc:
+        cmd += ["--rpc", a.rpc]
+    if a.slippage_bps is not None:
+        cmd += ["--slippage-bps", str(a.slippage_bps)]
+    if a.confirm:
+        cmd += ["--confirm", a.confirm]
+    elif a.dry_run:
+        cmd.append("--dry-run")
+    return _run(cmd)
 
 
 def cmd_claim(a):
@@ -392,6 +410,19 @@ def main(argv=None):
     p.add_argument("--days", type=int, default=7)
     p.add_argument("--db")
     p.set_defaults(func=cmd_report)
+
+    p = sub.add_parser("increase", help="增加已有 V3 NFT 流动性（默认 dry-run）")
+    p.add_argument("--nft", required=True)
+    p.add_argument("--wallet", required=True)
+    p.add_argument("--signer", choices=["okx", "binance"], required=True)
+    p.add_argument("--amount0", required=True)
+    p.add_argument("--amount1", required=True)
+    p.add_argument("--npm", default=None)
+    p.add_argument("--rpc", default=None)
+    p.add_argument("--slippage-bps", type=int, default=50)
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--confirm", default=None)
+    p.set_defaults(func=cmd_increase)
 
     p = sub.add_parser("claim", help="领取 V3 LP 手续费（默认 dry-run）")
     p.add_argument("--nft", required=True)
