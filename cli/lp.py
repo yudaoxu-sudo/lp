@@ -135,6 +135,48 @@ def _run(cmd):
     return p.returncode
 
 
+def cmd_range(a):
+    """只读 LP 区间建议；不生成交易。"""
+    try:
+        from analyze.range_advisor import advise_range
+    except Exception as e:
+        print(f"range_advisor import failed: {e}", file=sys.stderr)
+        return 2
+    try:
+        out = advise_range(
+            a.token, a.amount, chain=a.chain, pool_address=a.pool,
+            holding_days=a.days, target_prob=a.prob, risk=a.risk,
+        )
+    except Exception as e:
+        print(f"range failed: {e}", file=sys.stderr)
+        return 2
+    if a.json:
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+        return 0
+    p = out["pool"]
+    rec = out["recommended"]
+    print(f"池子   {p.get('dex')} {p.get('address')}")
+    print(f"价格   {out['current_price']:.8g} {p.get('price_unit', '')}")
+    print(f"TVL    ${p.get('tvl_usd', 0):,.0f}   24h ${p.get('volume_24h_usd', 0):,.0f}   fee {p.get('fee', 0)*100:.2f}%")
+    print()
+    print(f"推荐区间  {rec['lower']:.8g} – {rec['upper']:.8g}  (宽度 {rec['width_pct']:.1f}%)")
+    print(f"  tick     {rec['tick_lower']} – {rec['tick_upper']}")
+    print(f"  APR      {rec['apr']*100:,.1f}%")
+    print(f"  出界概率 {rec['out_of_range_prob']*100:.1f}%")
+    print(f"  边界 IL  {rec['il_at_boundary']*100:.1f}%")
+    print(f"  net_score {rec['net_score']:.4f}")
+    print()
+    for i, alt in enumerate(out.get("alternatives", []), 1):
+        print(f"备选 {i}   {alt['lower']:.8g} – {alt['upper']:.8g}  "
+              f"宽度 {alt['width_pct']:.1f}%  APR {alt['apr']*100:,.1f}%  "
+              f"出界 {alt['out_of_range_prob']*100:.1f}%")
+    if out.get("warnings"):
+        print()
+        for w in out["warnings"]:
+            print(f"! {w}")
+    return 0
+
+
 def cmd_open(a):
     cmd = [NODE, LPEXEC, "execute", "--intent", a.intent, "--confirm", a.confirm]
     if a.preview_id:
@@ -219,6 +261,17 @@ def main(argv=None):
     p.add_argument("--days", type=int, default=7)
     p.add_argument("--db")
     p.set_defaults(func=cmd_report)
+
+    p = sub.add_parser("range", help="LP 区间建议（只读）")
+    p.add_argument("token")
+    p.add_argument("--amount", type=float, default=100.0)
+    p.add_argument("--chain", default="bsc")
+    p.add_argument("--pool", default=None)
+    p.add_argument("--days", type=float, default=7.0)
+    p.add_argument("--prob", type=float, default=0.75)
+    p.add_argument("--risk", choices=["conservative", "balanced", "aggressive"], default="balanced")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_range)
 
     p = sub.add_parser("open", help="执行已预览的 intent")
     p.add_argument("--intent", required=True)

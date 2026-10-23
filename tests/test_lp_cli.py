@@ -94,3 +94,26 @@ def test_cmd_exit_dry_run(monkeypatch, capsys):
     assert lp.cmd_exit(A()) == 0
     out = capsys.readouterr().out
     assert "cast calldata" in out and "onchainos wallet contract-call" in out
+
+
+def test_cmd_range_json(monkeypatch, capsys):
+    import json
+    import analyze.range_advisor as ra
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(ra, "advise_range", lambda *a, **k: {
+        "pool": {"dex": "uniswap", "address": "0x" + "aa" * 20, "price_unit": "USDT/MEME",
+                 "tvl_usd": 100000, "volume_24h_usd": 50000, "fee": 0.0025},
+        "current_price": 1.0,
+        "sigma_daily": 0.05,
+        "recommended": {"lower": 0.8, "upper": 1.2, "tick_lower": -100, "tick_upper": 100,
+                        "width_pct": 40.0, "apr": 1.2, "out_of_range_prob": 0.2,
+                        "il_at_boundary": 0.05, "net_score": 0.1},
+        "alternatives": [],
+        "warnings": ["test"],
+    })
+    a = SimpleNamespace(token="0x" + "11" * 20, amount=100.0, chain="bsc", pool=None,
+                        days=7.0, prob=0.75, risk="balanced", json=True)
+    assert lp.cmd_range(a) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["recommended"]["tick_lower"] == -100
