@@ -165,7 +165,7 @@ def preview(pool, amount, tick_lower, tick_upper, wallet, token_in=None, slippag
     pool = read_pool(pool, rpc, dex)
     t0 = read_token(rpc, pool["token0"])
     t1 = read_token(rpc, pool["token1"])
-    token_in = (token_in or USDT).lower()
+    token_in = (token_in or t0["address"]).lower()
     if token_in not in (t0["address"], t1["address"]):
         raise ValueError("token_in 必须是池子 token0/token1")
     if not (isinstance(tick_lower, int) and isinstance(tick_upper, int) and tick_lower < tick_upper):

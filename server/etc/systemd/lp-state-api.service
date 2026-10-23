@@ -1,0 +1,17 @@
+[Unit]
+Description=LP read-only State API
+After=network-online.target
+
+[Service]
+Type=simple
+User=root
+Environment=LP_STATE_API_BIND=127.0.0.1
+Environment=LP_STATE_API_PORT=8787
+EnvironmentFile=/etc/lp-state-api.env
+Environment=PYTHONPATH=/opt/lp-analyze
+ExecStart=/usr/bin/python3 /opt/lp-api/state_api.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

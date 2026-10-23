@@ -23,6 +23,11 @@ import urllib.request
 
 STATE_DIR = os.environ.get("LP_BOT_STATE", "/var/lib/lp-bot")
 PENDING = os.path.join(STATE_DIR, "pending.json")
+PENDING_ADD = os.path.join(STATE_DIR, "pending-add.json")
+ADD_PREVIEW = os.path.join(STATE_DIR, "add-preview.json")
+ADD_EXEC = "/opt/lp-scripts/add_exec.py"
+OKX = "0x30b2dbc73811079d0d3e0dd1f2b2fffd1a15c866"
+BINANCE = "0x9d6c33117bb7b9e6b6e15ebde769912680c66a5f"
 OFFSET = os.path.join(STATE_DIR, "offset")
 LP = os.environ.get("LP_BIN", "/usr/local/bin/lp")
 CAST = os.environ.get("LP_CAST", "/root/.foundry/bin/cast")
@@ -524,6 +529,9 @@ def handle(text, chat_id):
                 "/status 当前仓位\n"
                 "/report 7 天报表\n"
                 "/range <token> [amount] [days] 区间建议\n"
+                "/add <pool> <amount> <lower> <upper> [wallet] 加池预览\n"
+                "/planadd <token> <amount> [wallet] 区间+加池一键预览\n"
+                "/addconfirm <hash8> 执行加池\n"
                 "/exit <nft> <tokenIn> <tokenOut> <path> [liquidity] [--manager 0x…] [--mins a,b,c] 预览撤池\n"
                 "/confirm <nft> 真正执行\n"
                 "preflight 会检查 owner/manager/全额流动性/path/V2 深度/minOut，不通过直接拒绝。")
@@ -605,6 +613,87 @@ def handle(text, chat_id):
                             "manager": pf["manager"], "tranches": pf["tranches"],
                             "mins": pf["mins"], "at": int(time.time())})
         return (out[:3000] + f"\n\n已保存待确认。回复 /confirm {nft} 真正执行。")
+
+    if cmd == "/planadd":
+        pos_args, opts = _split_opts(parts[1:])
+        if len(pos_args) < 2:
+            return "用法：/planadd <token> <amount> [wallet]"
+        token, amount = pos_args[0], pos_args[1]
+        wallet = pos_args[2] if len(pos_args) > 2 else opts.get("wallet", OKX)
+        out = run([LP, "plan-add", token, "--amount", amount, "--wallet", wallet, "--json"])
+        try:
+            data = json.loads(out)
+        except Exception:
+            return out[:4000]
+        save_json(ADD_PREVIEW, data["preview"])
+        class Plan:
+            stdout = ""
+        try:
+            p = subprocess.run([sys.executable, ADD_EXEC, "--preview", ADD_PREVIEW, "--dry-run"],
+                               capture_output=True, text=True, timeout=120)
+            line = (p.stdout or "").splitlines()[0]
+            plan_hash = line.split("plan hash:")[1].split()[0]
+        except Exception as e:
+            return f"计划生成失败：{e}"
+        save_json(PENDING_ADD, {"preview": ADD_PREVIEW, "plan_hash": plan_hash,
+                                "wallet": wallet, "at": int(time.time())})
+        r = data["range"]; pv = data["preview"]
+        return ("一键加池预览：\n"
+                f"池子 {r['pool']}\n"
+                f"区间 {r['tick_lower']} → {r['tick_upper']}（宽 {r['width_pct']:.1f}%）\n"
+                f"APR {r['apr']*100:,.1f}%  出界 {r['out_of_range_prob']*100:.1f}%\n"
+                f"需要 {pv['amount0_raw']} / {pv['amount1_raw']}（raw）\n"
+                f"计划 hash：{plan_hash}\n"
+                f"回复 /addconfirm {plan_hash} 执行；60 分钟内有效。")
+
+    if cmd == "/add":
+        try:
+            pos_args, opts = _split_opts(parts[1:])
+        except ValueError as e:
+            return f"参数错误：{e}"
+        if len(pos_args) < 4:
+            return "用法：/add <pool> <amount> <tick_lower> <tick_upper> [wallet]"
+        pool, amount, lo, hi = pos_args[:4]
+        wallet = pos_args[4] if len(pos_args) > 4 else opts.get("wallet", OKX)
+        out = run([LP, "add-preview", "--pool", pool, "--amount", amount,
+                   "--tick-lower", lo, "--tick-upper", hi, "--wallet", wallet, "--json"])
+        try:
+            data = json.loads(out)
+        except Exception:
+            return out[:4000]
+        save_json(ADD_PREVIEW, data)
+        try:
+            p = subprocess.run([sys.executable, ADD_EXEC, "--preview", ADD_PREVIEW, "--dry-run"],
+                               capture_output=True, text=True, timeout=120)
+            line = (p.stdout or "").splitlines()[0]
+            plan_hash = line.split("plan hash:")[1].split()[0]
+        except Exception as e:
+            return f"计划生成失败：{e}"
+        save_json(PENDING_ADD, {"preview": ADD_PREVIEW, "plan_hash": plan_hash,
+                                "wallet": wallet, "at": int(time.time())})
+        return ("加池预览：\n"
+                f"池子 {data.get('dex')} {data.get('pool')}\n"
+                f"需要 {data['amount0_raw']} / {data['amount1_raw']}（raw）\n"
+                f"NPM {data.get('npm')}\n"
+                f"计划 hash：{plan_hash}\n"
+                f"回复 /addconfirm {plan_hash} 执行；60 分钟内有效。")
+
+    if cmd == "/addconfirm":
+        if len(parts) < 2:
+            return "用法：/addconfirm <hash8>"
+        h = parts[1]
+        p = load_json(PENDING_ADD, {}) or {}
+        if not p or p.get("plan_hash") != h:
+            return "没有匹配的加池计划；先 /add ..."
+        if int(time.time()) - int(p.get("at", 0)) > 3600:
+            return "加池计划已过期，请重新 /add。"
+        wallet = str(p.get("wallet", "")).lower()
+        signer = "okx" if wallet == OKX else ("binance" if wallet == BINANCE else "")
+        if not signer:
+            return "无法识别签名钱包；用 OKX 或旧币安钱包。"
+        out = run([LP, "add", "--preview", p["preview"], "--signer", signer, "--confirm", h])
+        save_json(PENDING_ADD, {})
+        return out[:4000]
 
     if cmd == "/confirm":
         if len(parts) < 2:

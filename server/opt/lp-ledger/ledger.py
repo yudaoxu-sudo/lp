@@ -25,7 +25,9 @@ CREATE TABLE IF NOT EXISTS actions(
 
 # 新增字段（老库用 ALTER TABLE 无损补齐）
 EXTRA_COLUMNS = {
-    "positions": {"price_inverted": "INTEGER DEFAULT 0"},   # 1 = tick 上升代表 USD 价格下跌（USDT 为 token0）
+    "positions": {"price_inverted": "INTEGER DEFAULT 0",
+                  "realized_usd": "REAL",
+                  "realized_at": "TEXT"},   # 1 = tick 上升代表 USD 价格下跌（USDT 为 token0）
     "snapshots": {
         "range_pos": "REAL",      # USD 价格在区间内的位置 0..1（<0 / >1 表示出界）
         "price_status": "TEXT",   # 按 USD 价格归一：in_range / out_above / out_below
@@ -136,6 +138,8 @@ def snapshot(c, s):
 
 def collect_binance():
     cfg = load_json("/etc/lp-monitor/2846725.json", {})
+    if cfg.get("closed"):
+        return None, []
     files = sorted(glob.glob("/var/log/lp-monitor/2846725/samples-*.jsonl"))
     if not files: return None, []
     rows = tail_jsonl(files[-1], 1000)

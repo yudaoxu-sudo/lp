@@ -92,6 +92,7 @@ def report_rows(days=7, db_path=None):
                    (SELECT COUNT(*) FROM actions a WHERE a.position_id=p.id AND a.at >= datetime('now', ?)) AS actions
             FROM positions p JOIN snapshots s ON s.position_id=p.id
             WHERE s.at=(SELECT MAX(s2.at) FROM snapshots s2 WHERE s2.position_id=p.id)
+              AND COALESCE(p.status,'') != 'closed'
             ORDER BY p.id
         """, (since,)).fetchall()
         return rows
@@ -134,6 +135,35 @@ def cmd_precheck(a):
 def _run(cmd):
     p = subprocess.run(cmd, text=True)
     return p.returncode
+
+
+def cmd_plan_add(a):
+    """区间建议 + 加池预览一步生成，不签名。"""
+    try:
+        from analyze.range_to_add import plan_add
+    except Exception as e:
+        print(f"range_to_add import failed: {e}", file=sys.stderr)
+        return 2
+    try:
+        out = plan_add(
+            a.token, a.amount, a.wallet, chain=a.chain, pool=a.pool,
+            holding_days=a.days, target_prob=a.prob, risk=a.risk,
+            slippage_bps=a.slippage_bps,
+        )
+    except Exception as e:
+        print(f"plan-add failed: {e}", file=sys.stderr)
+        return 2
+    if a.json:
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+        return 0
+    r = out["range"]; p = out["preview"]
+    print(f"池子   {r['pool']}")
+    print(f"区间   {r['tick_lower']} → {r['tick_upper']}（宽 {r['width_pct']:.1f}%）")
+    print(f"APR    {r['apr']*100:,.1f}%   出界 {r['out_of_range_prob']*100:.1f}%   IL {r['il_at_boundary']*100:.1f}%")
+    print(f"需要   {p['amount0_raw']} / {p['amount1_raw']}（raw）")
+    print(f"NPM    {p['npm']}")
+    print(f"模拟   {'ok' if p['simulation']['ok'] else '未通过：' + str(p['simulation']['error'])[:120]}")
+    return 0
 
 
 def cmd_add(a):
@@ -273,6 +303,27 @@ def cmd_status(a):
     return 0
 
 
+def cmd_realized(a):
+    from analyze.realized import rows, summary
+    r = rows(a.db or DB, a.days)
+    if a.json:
+        print(json.dumps({"rows": r, "summary": summary(r)}, ensure_ascii=False, indent=2))
+        return 0
+    if not r:
+        print("没有已平仓记录")
+        return 0
+    print(f"{'仓位':<14}{'入场':>9}{'回款':>9}{'PnL':>9}{'%':>8}{'平仓':>22}")
+    for x in r:
+        e = f"${x['entry_usd']:.2f}" if x["entry_usd"] is not None else "-"
+        v = f"${x['realized_usd']:.2f}" if x["realized_usd"] is not None else "-"
+        p = f"${x['pnl_usd']:+.2f}" if x["pnl_usd"] is not None else "-"
+        pct = f"{x['pnl_pct']:+.1f}%" if x["pnl_pct"] is not None else "-"
+        print(f"{x['pair'][:12]:<14}{e:>9}{v:>9}{p:>9}{pct:>8}{(x['closed_at'] or '-')[:19]:>22}")
+    s = summary(r)
+    print(f"\n合计 入场 ${s['total_entry_usd'] or 0:.2f}  回款 ${s['total_realized_usd'] or 0:.2f}  PnL ${s['total_pnl_usd'] or 0:+.2f}")
+    return 0
+
+
 def cmd_report(a):
     print(fmt_report(report_rows(a.days, a.db)))
     return 0
@@ -299,10 +350,29 @@ def main(argv=None):
     p.add_argument("--db")
     p.set_defaults(func=cmd_status)
 
+    p = sub.add_parser("realized", help="已平仓 PnL")
+    p.add_argument("--days", type=int, default=365)
+    p.add_argument("--db", default=None)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_realized)
+
     p = sub.add_parser("report", help="周期报表")
     p.add_argument("--days", type=int, default=7)
     p.add_argument("--db")
     p.set_defaults(func=cmd_report)
+
+    p = sub.add_parser("plan-add", help="区间建议+加池预览（只读）")
+    p.add_argument("token")
+    p.add_argument("--amount", type=float, required=True)
+    p.add_argument("--wallet", required=True)
+    p.add_argument("--chain", default="bsc")
+    p.add_argument("--pool", default=None)
+    p.add_argument("--days", type=float, default=7.0)
+    p.add_argument("--prob", type=float, default=0.75)
+    p.add_argument("--risk", choices=["conservative", "balanced", "aggressive"], default="balanced")
+    p.add_argument("--slippage-bps", type=int, default=50)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_plan_add)
 
     p = sub.add_parser("add", help="执行已预览的加池（授权+mint）")
     p.add_argument("--preview", required=True)
@@ -317,7 +387,7 @@ def main(argv=None):
     p.add_argument("--tick-lower", type=int, required=True)
     p.add_argument("--tick-upper", type=int, required=True)
     p.add_argument("--wallet", required=True)
-    p.add_argument("--token-in", default="0x55d398326f99059ff775485246999027b3197955")
+    p.add_argument("--token-in", default=None)
     p.add_argument("--slippage-bps", type=int, default=50)
     p.add_argument("--dex", choices=["pancake", "uniswap"], default=None)
     p.add_argument("--rpc", default=RPC)
