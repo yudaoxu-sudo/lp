@@ -311,3 +311,33 @@ def test_range(monkeypatch):
     assert "LP 区间建议" in out
     assert "推荐" in out and "tick" in out
     assert "test warning" in out
+
+
+def test_add_preview_and_confirm(monkeypatch):
+    import json
+    setup_cfg(monkeypatch)
+    calls = []
+    saved = {}
+    payload = {
+        "ok": True, "dex": "pancake", "pool": "0x" + "aa" * 20, "npm": "0x" + "bb" * 20,
+        "amount0_raw": 1, "amount1_raw": 2, "wallet": "0x" + "99" * 20,
+    }
+    def fake_run(cmd, timeout=180):
+        calls.append(cmd)
+        return "TX_OK" if cmd[:2] == [bot.LP, "add"] else json.dumps(payload)
+    monkeypatch.setattr(bot, "run", fake_run)
+    monkeypatch.setattr(bot, "save_json", lambda p, d: saved.update({"path": p, "data": d}))
+    monkeypatch.setattr(bot, "load_json", lambda p, d=None: saved.get("data", d))
+
+    class Plan:
+        stdout = "plan hash: deadbeef  (pass --confirm deadbeef to execute)\n"
+    monkeypatch.setattr(bot.subprocess, "run", lambda *a, **k: Plan())
+
+    out = bot.handle("/add 0x" + "aa" * 20 + " 0.02 -51700 -46450", "1")
+    assert "加池预览" in out and "deadbeef" in out
+    assert saved["data"]["plan_hash"] == "deadbeef"
+
+    out2 = bot.handle("/addconfirm deadbeef", "1")
+    assert "TX_OK" in out2
+    assert calls[-1][:2] == [bot.LP, "add"]
+    assert "--confirm" in calls[-1] and "deadbeef" in calls[-1]

@@ -317,7 +317,7 @@ def main(argv=None):
     p.add_argument("--tick-lower", type=int, required=True)
     p.add_argument("--tick-upper", type=int, required=True)
     p.add_argument("--wallet", required=True)
-    p.add_argument("--token-in", default="0x55d398326f99059ff775485246999027b3197955")
+    p.add_argument("--token-in", default=None)
     p.add_argument("--slippage-bps", type=int, default=50)
     p.add_argument("--dex", choices=["pancake", "uniswap"], default=None)
     p.add_argument("--rpc", default=RPC)

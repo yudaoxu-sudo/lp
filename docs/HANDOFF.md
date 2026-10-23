@@ -153,3 +153,9 @@ lp exit --nft <id> --liquidity <raw> --token-in <addr> --token-out <addr> --path
 - ledger：`bsc:2846725` status=closed，closed.json 已记录
 - `lp-monitor@2846725` 已停止/禁用；config 标记 closed
 - 只剩余 BNCB/WBNB 仓位
+
+## Bot 加池流程（2026-10-23 17:05）
+- `/add <pool> <amount> <lower> <upper> [wallet]`：跑 add-preview，返回计划 hash
+- `/addconfirm <hash8>`：调用 lp add 执行；60 分钟有效
+- 签名钱包按地址识别：OKX `0x30b2…` / 旧币安 `0x9d6c…`
+- 已 dry-run 验证：BNCB/WBNB 0.02，hash `fbc2505e`（未执行，已清理 pending）
