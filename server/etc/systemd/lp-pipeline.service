@@ -1,0 +1,16 @@
+[Unit]
+Description=LP candidate pipeline (enrichment + admission + playbook cards)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=lpmon
+Group=lpmon
+Environment=PYTHONPATH=/opt/lp-pipeline:/opt/lp-analyze
+ExecStart=/usr/bin/python3 /opt/lp-pipeline/pipeline.py --input /var/log/lp-scan/latest.json --out-dir /var/log/lp-pipeline/latest --enrich --limit 5
+TimeoutStartSec=600
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/log/lp-pipeline

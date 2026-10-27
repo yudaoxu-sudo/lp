@@ -27,5 +27,7 @@
   "value_file": "/var/lib/lp-monitor/2864636/value.json",
   "manager": "0x7b8A01B39D58278b5DE7e48c8449c9f4F5170613",
   "factory": "0xdB1d10011AD0Ff90774D0C6Bb92e5C5c8b4461F7",
-  "value_source": "onchain"
+  "value_source": "onchain",
+  "strategy": "B_no_swap",
+  "strategy_note": "manual only; NFT 2864636 not in policy BINDINGS"
 }

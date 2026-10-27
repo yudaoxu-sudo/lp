@@ -27,5 +27,6 @@
   "value_file": "/var/lib/lp-monitor/7702839/value.json",
   "manager": "0x46A15B0b27311cedF172AB29E4f4766fbE7F4364",
   "factory": "0x0BFbCF9fa4f9C56B0F40a671Ad40E0805A091865",
-  "value_source": "onchain"
+  "value_source": "onchain",
+  "strategy": "B_no_swap"
 }

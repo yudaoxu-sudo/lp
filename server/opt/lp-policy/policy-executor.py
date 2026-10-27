@@ -19,9 +19,28 @@ import time
 import urllib.request
 import urllib.parse
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+try:
+    from post_exit_swap import build_plan as build_swap_plan, execute_plan as execute_swap_plan
+    from exec.swap_router import quote as swap_quote
+    from exec.quote_tokens import get as quote_token_for
+    from exec.approval_cache import load as approval_load, save as approval_save
+    from exec.exec_metrics import summarize as exec_summarize
+    from exec.quote_tokens import get as quote_token_for
+    from exec.approval_cache import load as approval_load, save as approval_save
+    from exec.exec_metrics import summarize as exec_summarize
+except Exception:  # direct script execution
+    from policy.post_exit_swap import build_plan as build_swap_plan, execute_plan as execute_swap_plan
+    from exec.swap_router import quote as swap_quote
+    from exec.quote_tokens import get as quote_token_for
+
 DB = os.environ.get("LP_LEDGER_DB", "/var/lib/lp-ledger/ledger.db")
 PLAN = os.environ.get("LP_EXECUTOR_PLAN", "/var/lib/lp-policy/executor-plan.json")
 POLICY = os.environ.get("LP_POLICY_FILE", "/etc/lp-policy/policy.json")
+POST_EXIT_SWAP = os.environ.get("LP_POST_EXIT_SWAP", "/etc/lp-policy/post-exit-swap.json")
 RPC_URL = os.environ.get("LP_RPC_URL", "https://bsc-dataseed.ninicoin.io")
 Q96 = 1 << 96
 MAX128 = (1 << 128) - 1
@@ -71,6 +90,19 @@ def rpc(method, params):
     if d.get("error"):
         raise RuntimeError(d["error"].get("message", "rpc error"))
     return d["result"]
+
+
+def erc20_balance(token, owner):
+    data = "0x70a08231" + word(int(owner, 16))
+    return words(eth_call(token, data), 1)[0]
+
+
+def post_exit_cfg():
+    try:
+        with open(POST_EXIT_SWAP) as f:
+            return json.load(f)
+    except Exception:
+        return {"enabled": False}
 
 
 def eth_call(to, data, frm=None):
@@ -198,6 +230,7 @@ def build_plan(c):
         data = exit_data(nft, remove, min0, min1, b["owner"], deadline)
         items.append({
             "position_id": pid, "nft": nft, "name": b["name"], "state": st,
+            "token0": pos["token0"], "token1": pos["token1"],
             "wallet": b["wallet"], "owner": b["owner"], "npm": b["npm"],
             "liquidity_before": liq, "liquidity_remove": remove,
             "amount0_min": min0, "amount1_min": min1,
@@ -315,6 +348,8 @@ def execute(plan, confirm):
                    json.dumps({"state": st, "phase": "reserved", "nft": item["nft"]})))
         c.commit()
         try:
+            before0 = erc20_balance(item["token0"], item["owner"])
+            before1 = erc20_balance(item["token1"], item["owner"])
             tx = send(item["wallet"], item["tx"])
         except Exception as e:
             notify("【LP 自动执行失败】%s %s\n%s" % (item["name"], st, str(e)[:200]))
@@ -323,10 +358,48 @@ def execute(plan, confirm):
                   (tx, json.dumps({"state": st, "phase": "broadcast", "nft": item["nft"]}), pid))
         c.commit()
         receipt(tx)
+        after0 = erc20_balance(item["token0"], item["owner"])
+        after1 = erc20_balance(item["token1"], item["owner"])
+        swap_info = None
+        cfg = post_exit_cfg()
+        if cfg.get("enabled"):
+            delta0, delta1 = max(0, after0 - before0), max(0, after1 - before1)
+            qcfg = quote_token_for(cfg.get("chain", "bsc")) or {}
+            qtoken = cfg.get("quote_token") or qcfg.get("token")
+            qsymbol = cfg.get("quote_symbol") or qcfg.get("symbol")
+            qfns = {}
+            for tk in (item["token0"], item["token1"]):
+                qfns[tk] = (lambda amt, tk=tk: swap_quote(
+                    cfg.get("chain", "bsc"), tk, qtoken, amt,
+                    slippage_bps=cfg.get("slippage_bps", 100)))
+            swap_info = build_swap_plan(
+                item["token0"], item["token1"], delta0, delta1,
+                qtoken, qsymbol,
+                cfg.get("paths"), cfg.get("min_outs"),
+                cfg.get("slippage_bps", 100), cfg.get("max_slippage_bps", 300),
+                cfg.get("quote_outs"), qfns, cfg.get("max_tax_pct", 5.0),
+            )
+            if swap_info.get("swaps"):
+                cache_path = cfg.get("approval_cache_file", "/var/lib/lp-policy/approvals.json")
+                approvals = approval_load(cache_path) if cfg.get("use_approval_cache", True) else None
+                swap_info["execution"] = execute_swap_plan(
+                    swap_info, cfg.get("chain", "bsc"), item["owner"],
+                    dry_run=not bool(cfg.get("execute", False)), approvals=approvals)
+                if approvals is not None:
+                    try:
+                        approval_save(cache_path, approvals)
+                    except Exception:
+                        pass
+                try:
+                    swap_info["metrics"] = exec_summarize(swap_info, swap_info.get("execution"))
+                except Exception:
+                    pass
         c.execute("UPDATE actions SET level='success', details=? WHERE tx_hash=?", 
-                  (json.dumps({"state": st, "phase": "confirmed", "nft": item["nft"]}), tx))
+                  (json.dumps({"state": st, "phase": "confirmed", "nft": item["nft"], "post_exit_swap": swap_info}), tx))
         c.commit()
-        notify("【LP 自动执行】%s %s\n撤出 liquidity %s\ntx %s" % (item["name"], st, item["liquidity_remove"], tx))
+        notify("【LP 自动执行】%s %s\n撤出 liquidity %s\ntx %s%s" % (
+            item["name"], st, item["liquidity_remove"], tx,
+            ("\n后撤池卖币: " + json.dumps(swap_info, ensure_ascii=False)[:500]) if swap_info else ""))
         print(f"confirmed {pid} {tx}")
     c.close()
 

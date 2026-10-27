@@ -95,6 +95,37 @@ if [ -n "$scanned" ]; then
   fi
 fi
 
+
+# --- gas / pipeline / executor checks (2026-10-27) ---
+if ! systemctl is-active --quiet lp-policy-executor.timer; then
+  problems+=("lp-policy-executor.timer 未运行")
+fi
+PIPE=/var/log/lp-pipeline/latest/cards.json
+if [ ! -f "$PIPE" ]; then
+  problems+=("pipeline cards 不存在")
+else
+  pts=$(stat -c %Y "$PIPE" 2>/dev/null || echo 0)
+  if [ $((now-pts)) -gt 3600 ]; then
+    problems+=("pipeline 超过 $((now-pts))s 未更新")
+  fi
+fi
+GAS=$(python3 - <<PYGAS
+import json,urllib.request
+addr="0x30b2dbc73811079d0d3e0dd1f2b2fffd1a15c866"
+try:
+    body=json.dumps({"jsonrpc":"2.0","id":1,"method":"eth_getBalance","params":[addr,"latest"]}).encode()
+    req=urllib.request.Request("https://bsc-dataseed.bnbchain.org",data=body,headers={"content-type":"application/json"})
+    print(int(json.loads(urllib.request.urlopen(req,timeout=10).read())["result"],16)/1e18)
+except Exception:
+    print("-1")
+PYGAS
+)
+if [ "$GAS" != "-1" ]; then
+  if ! python3 -c "import sys;sys.exit(0 if float(\"$GAS\")>=0.0002 else 1)"; then
+    problems+=("BNB gas 低：$GAS BNB")
+  fi
+fi
+
 if [ ${#problems[@]} -gt 0 ] || [ ${#healed[@]} -gt 0 ]; then
   msg="【LP 健康】"
   if [ ${#problems[@]} -gt 0 ]; then

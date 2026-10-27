@@ -1,0 +1,11 @@
+[Unit]
+Description=Run LP pipeline every 30 minutes
+
+[Timer]
+OnBootSec=120
+OnUnitActiveSec=1800
+AccuracySec=30
+Unit=lp-pipeline.service
+
+[Install]
+WantedBy=timers.target
