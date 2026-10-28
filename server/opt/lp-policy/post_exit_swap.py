@@ -13,6 +13,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -58,7 +59,7 @@ def build_plan(token0, token1, amount0, amount1, quote_token, quote_symbol,
         except (TypeError, ValueError):
             amt = 0
         if not EVM.match(t):
-            refusals.append({"code": "bad_token", "msg": f"非法 token {token}"})
+            refusals.append({"code": "bad_token", "token": t, "amount_in": amt, "msg": f"非法 token {token}"})
             continue
         if t.lower() == q.lower() or amt <= 0:
             continue
@@ -82,14 +83,14 @@ def build_plan(token0, token1, amount0, amount1, quote_token, quote_symbol,
                     path = path or qres.get("path")
                     quote_out = quote_out or qres.get("amount_out")
                     if qres.get("from_honeypot"):
-                        refusals.append({"code": "honeypot", "token": t, "msg": "报价显示 honeypot"})
+                        refusals.append({"code": "honeypot", "token": t, "amount_in": amt, "msg": "报价显示 honeypot"})
                         continue
                     try:
                         tax = max(float(qres.get("from_tax") or 0), float(qres.get("to_tax") or 0))
                     except (TypeError, ValueError):
                         tax = 0.0
                     if tax > float(max_tax_pct):
-                        refusals.append({"code": "tax_too_high", "token": t, "msg": f"税 {tax}% > {max_tax_pct}%"})
+                        refusals.append({"code": "tax_too_high", "token": t, "amount_in": amt, "msg": f"税 {tax}% > {max_tax_pct}%"})
                         continue
         if not isinstance(min_out, int) or min_out <= 0:
             try:
@@ -97,10 +98,10 @@ def build_plan(token0, token1, amount0, amount1, quote_token, quote_symbol,
             except (TypeError, ValueError):
                 min_out = 0
         if not path or len(path) < 2 or _addr(path[0]).lower() != t.lower() or _addr(path[-1]).lower() != q.lower():
-            refusals.append({"code": "missing_path", "token": t, "msg": "缺少有效 path（tokenIn→quote）"})
+            refusals.append({"code": "missing_path", "token": t, "amount_in": amt, "msg": "缺少有效 path（tokenIn→quote）"})
             continue
         if not isinstance(min_out, int) or min_out <= 0:
-            refusals.append({"code": "missing_min_out", "token": t, "msg": "缺少 min_out，拒绝盲卖"})
+            refusals.append({"code": "missing_min_out", "token": t, "amount_in": amt, "msg": "缺少 min_out，拒绝盲卖"})
             continue
         swaps.append({
             "token_in": t, "token_out": q, "amount_in": amt,
@@ -115,9 +116,75 @@ def build_plan(token0, token1, amount0, amount1, quote_token, quote_symbol,
             "note": "只读 planner；未执行；缺 path/min_out 不卖"}
 
 
-def execute_plan(plan, chain, wallet, dry_run=True, runner=None, approvals=None, approval_runner=None):
+def _payload_success(d):
+    """ok=true 还不够，必须有 txHash 或 data，避免空成功。"""
+    if not isinstance(d, dict) or d.get("ok") is not True:
+        return False
+    return bool(d.get("txHash") or d.get("swapTxHash") or d.get("transactionHash")
+                or isinstance(d.get("data"), (dict, list)))
+
+
+def _classify(r):
+    """把 runner/CLI 结果归类为 success/failed/unknown，不看裸 returncode。"""
+    if not isinstance(r, dict):
+        return "unknown"
+    if "result" in r:
+        res = r.get("result")
+        if isinstance(res, dict):
+            if "returncode" in res or "stdout" in res:
+                return _classify(res)
+            if res.get("ok") is True:
+                return "success" if _payload_success(res) else "unknown"
+            if res.get("ok") is False or res.get("error"):
+                return "failed"
+        return "unknown"
+    if "returncode" in r:
+        try:
+            if int(r["returncode"]) != 0:
+                return "failed"
+        except (TypeError, ValueError):
+            return "unknown"
+        stdout = r.get("stdout") or ""
+        if stdout:
+            try:
+                body = json.loads(stdout)
+            except ValueError:
+                return "unknown"
+            if isinstance(body, dict):
+                if body.get("ok") is True:
+                    return "success" if _payload_success(body) else "unknown"
+                if body.get("ok") is False or body.get("error"):
+                    return "failed"
+                return "unknown"
+        return "unknown"
+    if r.get("ok") is True:
+        return "success" if _payload_success(r) else "unknown"
+    if r.get("ok") is False or r.get("error"):
+        return "failed"
+    return "unknown"
+
+
+def _extract_tx(r):
+    for key in ("txHash", "swapTxHash", "transactionHash"):
+        if isinstance(r, dict) and r.get(key):
+            return r[key]
+    if isinstance(r, dict):
+        res = r.get("result")
+        if isinstance(res, dict):
+            return _extract_tx(res)
+        out = r.get("stdout")
+        if out:
+            try:
+                b = json.loads(out)
+                return _extract_tx(b) or _extract_tx(b.get("data") or {})
+            except Exception:
+                return None
+    return None
+
+
+def execute_plan(plan, chain, wallet, dry_run=True, runner=None, approvals=None,
+                 approval_runner=None, receipt_fn=None, balance_fn=None):
     """执行 plan 中的 swaps；默认 dry-run，不签名。"""
-    import subprocess
     results = []
     cache = approvals
     for s in plan.get("swaps", []):
@@ -134,19 +201,72 @@ def execute_plan(plan, chain, wallet, dry_run=True, runner=None, approvals=None,
                "--amount", str(s["amount_in"]), "--wallet", wallet,
                "--slippage", str(s.get("slippage_bps", 100) / 100.0),
                "--mev-protection"]
+        before_out = None
+        balance_error = None
+        if not dry_run and balance_fn is not None:
+            try:
+                before_out = balance_fn(s["token_out"], wallet)
+            except Exception as exc:
+                balance_error = f"before_balance:{str(exc)[:120]}"
         if dry_run:
             results.append({"dry_run": True, "cmd": cmd, "approval": ap})
             continue
         if runner is None:
             p = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+            raw = p.stdout or ""
             results.append({"dry_run": False, "cmd": cmd, "returncode": p.returncode,
-                            "stdout": (p.stdout or "")[-2000:], "stderr": (p.stderr or "")[-2000:],
-                            "approval": ap})
+                            "stdout": raw[-2000:], "raw_stdout_len": len(raw),
+                            "stderr": (p.stderr or "")[-2000:],
+                            "approval": ap,
+                            "_business_status": _classify({"returncode": p.returncode, "stdout": raw}),
+                            "tx_hash": _extract_tx({"stdout": raw})})
         else:
-            results.append({"dry_run": False, "cmd": cmd, "result": runner(cmd), "approval": ap})
-    ok = sum(1 for r in results if r.get("returncode", 0) == 0)
-    return {"executed": not dry_run, "count": len(results), "ok": ok,
-            "failed": len(results) - ok if not dry_run else 0,
+            rr = runner(cmd)
+            results.append({"dry_run": False, "cmd": cmd, "result": rr, "approval": ap,
+                            "tx_hash": _extract_tx(rr)})
+        r = results[-1]
+        tx = r.get("tx_hash")
+        if receipt_fn is not None and not tx:
+            r["receipt_error"] = "missing_tx_hash"
+        if tx and receipt_fn is not None:
+            try:
+                rc = receipt_fn(tx)
+                if rc is False or (isinstance(rc, dict) and rc.get("status") not in (None, "0x1", 1, True)):
+                    r["receipt_error"] = "tx_reverted"
+                elif rc is None:
+                    r["receipt_error"] = "receipt_unknown"
+            except Exception as exc:
+                r["receipt_error"] = str(exc)[:200]
+        if balance_fn is not None and not r.get("receipt_error"):
+            if balance_error:
+                r["receipt_error"] = balance_error
+            elif before_out is None:
+                r["receipt_error"] = "before_balance_missing"
+            else:
+                try:
+                    after_out = balance_fn(s["token_out"], wallet)
+                    r["received"] = max(0, int(after_out) - int(before_out))
+                    if r["received"] < int(s["min_out"]):
+                        r["receipt_error"] = "received_below_min_out"
+                except Exception as exc:
+                    r["receipt_error"] = f"after_balance:{str(exc)[:120]}"
+    refused_count = len(plan.get("refused") or [])
+    counts = {"success": 0, "failed": 0, "unknown": 0}
+    for r in results:
+        if r.get("dry_run"):
+            continue
+        status = r.get("_business_status") or _classify(r)
+        if status == "success" and r.get("receipt_error"):
+            status = "failed" if r["receipt_error"] == "tx_reverted" else "unknown"
+        r["status"] = status
+        counts[status] += 1
+    complete = (refused_count == 0 and len(results) > 0
+                and counts["success"] == len(results)
+                and counts["failed"] == 0 and counts["unknown"] == 0)
+    return {"executed": not dry_run, "count": len(results),
+            "ok": counts["success"], "failed": counts["failed"],
+            "unknown": counts["unknown"], "refused": refused_count,
+            "complete": complete, "statuses": counts,
             "results": results}
 
 
@@ -185,7 +305,10 @@ def main(argv=None):
         if not a.wallet:
             print("refuse: --wallet required with --execute", file=sys.stderr)
             return 2
-        print(json.dumps(execute_plan(plan, a.chain, a.wallet, dry_run=False), ensure_ascii=False, indent=2))
+        result = execute_plan(plan, a.chain, a.wallet, dry_run=False)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        if result.get("failed") or result.get("unknown") or result.get("refused"):
+            return 3
     return 0 if not plan["refused"] else 1
 
 
