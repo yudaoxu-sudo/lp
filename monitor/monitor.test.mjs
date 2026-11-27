@@ -125,3 +125,14 @@ test('three forked block hashes reject round', async () => {
 test('stale data does not produce last_success update', async () => {
   await withRPC('stale', async () => assert.rejects(collect(mockConfig), /No 2-of-3/));
 });
+
+test('playbook strategy adds exit/hold reasons on status change', () => {
+  const base = { ...sample, status: 'inside' };
+  let state = transition({}, base, { ...mockConfig, strategy: 'B_no_swap' }).state;
+  const below = transition(state, { ...base, status: 'below' }, { ...mockConfig, strategy: 'B_no_swap' });
+  assert(below.reasons.includes('playbook_exit_below'));
+  state = transition(state, { ...base, status: 'inside' }, { ...mockConfig, strategy: 'B_no_swap' }).state;
+  const above = transition(state, { ...base, status: 'above' }, { ...mockConfig, strategy: 'B_no_swap' });
+  assert(above.reasons.includes('playbook_out_above_hold_quote'));
+  assert(!above.reasons.includes('playbook_exit_below'));
+});

@@ -1,0 +1,12 @@
+{
+  "enabled": true,
+  "execute": true,
+  "chain": "bsc",
+  "quote_token": "0x55d398326f99059ff775485246999027b3197955",
+  "quote_symbol": "USDT",
+  "slippage_bps": 100,
+  "max_slippage_bps": 300,
+  "paths": {},
+  "min_outs": {},
+  "quote_outs": {}
+}

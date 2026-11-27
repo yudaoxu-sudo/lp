@@ -15,6 +15,7 @@
   "price_alert_percent": 5,
   "failure_threshold": 3,
   "trial_hours": 24,
+  "strategy": "B_no_swap",
   "webhook_url": "",
   "telegram_bot_token": "",
   "telegram_chat_id": "",

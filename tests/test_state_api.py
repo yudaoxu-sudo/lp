@@ -4,6 +4,7 @@ import os
 import sqlite3
 import sys
 import tempfile
+from datetime import datetime, timedelta, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -27,7 +28,7 @@ def make_db():
     c.execute("INSERT INTO snapshots VALUES('2026-10-23T00:00:00+00:00','bsc:1',9,-10,-1,1000,0.9)")
     c.execute("INSERT INTO snapshots VALUES('2026-10-23T01:00:00+00:00','bsc:1',11,10,2,1100,1.0)")
     c.execute("INSERT INTO snapshots VALUES('2026-10-20T00:00:00+00:00','bsc:2',22,10,0,2000,1.1)")
-    c.execute("INSERT INTO actions VALUES('2026-10-23T00:30:00+00:00','bsc:1','P1','soft_stop','alert')")
+    c.execute("INSERT INTO actions VALUES(?,'bsc:1','P1','soft_stop','alert')", ((datetime.now(timezone.utc) - timedelta(minutes=30)).isoformat(),))
     c.commit(); c.close()
     return path
 

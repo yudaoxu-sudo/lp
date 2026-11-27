@@ -2,7 +2,6 @@ node_modules/
 *.log
 *.jsonl
 config.json
-!watchlist/config.json
 config.new.json
 *.bak
 .env

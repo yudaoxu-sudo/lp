@@ -123,9 +123,9 @@ def evaluate(snapshot, policy=None, history=None):
 
     # 1) 紧急退出：24h 跌 >25% 或 TVL -50%
     if chg is not None and chg <= pol["emergency_drop_24h"]:
-        state, level, reason, action = "emergency_exit", "P0", "emergency_drop_24h", f"24h 跌 {chg:.1f}%：紧急全撤，先撤流动性再分 3 批卖"
+        state, level, reason, action = "emergency_exit", "P0", "emergency_drop_24h", f"24h 跌 {chg:.1f}%：紧急退出，全撤"
     elif tvl_drop is not None and tvl_drop <= pol["emergency_tvl_drop_pct"]:
-        state, level, reason, action = "emergency_exit", "P0", "emergency_tvl_drop", f"TVL 较 24h 高点 {tvl_drop:.0f}%：紧急全撤"
+        state, level, reason, action = "emergency_exit", "P0", "emergency_tvl_drop", f"TVL 较 24h 高点 {tvl_drop:.0f}%：紧急退出，全撤"
     # 2) 硬止损
     elif net <= pol["hard_stop_pct"]:
         state, level, reason, action = "hard_stop", "P0", "hard_stop", "硬止损：立即撤池，不等确认"
@@ -195,6 +195,7 @@ def evaluate(snapshot, policy=None, history=None):
             reasons.append(f"24h 内第 {len(_recent(h.get('stops'), t, 24)) + 1} 次止损：拉黑 {pol['blacklist_days']} 天")
     if reason: reasons.insert(0, reason)
     return {"state": state, "level": level, "action": action, "reason": reason, "reasons": reasons, "events": events,
+            "manual_required": False,
             "metrics": {"out_minutes": out_min, "above_buf_min": above_buf_min, "below_buf_min": below_buf_min, "tvl_drop_pct": tvl_drop}}
 
 # ---------------- 持久化与告警 ----------------

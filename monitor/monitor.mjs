@@ -20,7 +20,7 @@ export const DEFAULT_CONFIG = {
   rpc_urls: ['https://bsc-dataseed.bnbchain.org', 'https://bsc-dataseed.defibit.io', 'https://bsc-dataseed.ninicoin.io'],
   interval_ms: 60000, rpc_timeout_ms: 7000, round_timeout_ms: 50000,
   confirmations: 3, max_block_age_seconds: 120, near_boundary_fraction: 0.1,
-  price_alert_percent: 5, failure_threshold: 3, trial_hours: 24,
+  price_alert_percent: 5, failure_threshold: 3, trial_hours: 24, strategy: '',
   webhook_url: '', telegram_bot_token: '', telegram_chat_id: '', state_dir: '/var/lib/lp-monitor', log_dir: '/var/log/lp-monitor'
 };
 const now = () => new Date().toISOString();
@@ -62,6 +62,13 @@ export function transition(previous, sample, cfg = DEFAULT_CONFIG) {
     reasons.push('state_changed');
     if (sample.status.startsWith('near_')) reasons.push('near_boundary');
     if (['below', 'above'].includes(sample.status)) reasons.push('out_of_range');
+    const strategy = String(cfg.strategy || '');
+    if (strategy === 'B_no_swap' || strategy === 'B_roll_swap') {
+      if (sample.status === 'below') reasons.push('playbook_exit_below');
+      if (sample.status === 'above') reasons.push('playbook_out_above_hold_quote');
+    } else if (strategy === 'CJ' && ['below', 'above'].includes(sample.status)) {
+      reasons.push('playbook_exit_range');
+    }
   }
   if (!s.price_baseline_sqrt) s.price_baseline_sqrt = sample.sqrt_price_x96;
   const positionIdentity = x => JSON.stringify([x.owner, x.pool, x.tick_lower, x.tick_upper, x.liquidity]);
@@ -200,7 +207,7 @@ function loadConfig() {
   return cfg;
 }
 async function sendTelegram(cfg, event) {
-  const names = { initial_state: '初始状态', state_changed: '状态变化', near_boundary: '接近区间边界', out_of_range: '越出区间', position_changed: '仓位变化', price_move_ge_5pct: '价格变动≥5%', consecutive_3_failures: '连续读取失败', recovered: '已恢复', status_report: '当前状态', test: '通道测试' };
+  const names = { initial_state: '初始状态', state_changed: '状态变化', near_boundary: '接近区间边界', out_of_range: '越出区间', position_changed: '仓位变化', price_move_ge_5pct: '价格变动≥5%', playbook_exit_below: 'B下界止损', playbook_out_above_hold_quote: 'B出上界持quote', playbook_exit_range: 'CJ出界退出', consecutive_3_failures: '连续读取失败', recovered: '已恢复', status_report: '当前状态', test: '通道测试' };
   const rs = (event.reasons || []).map(r => names[r] || r).join('、') || '告警';
   const pair = cfg.pair || (cfg.token_id ? `NFT #${cfg.token_id}` : 'LP');
   const lines = [`【LP 监控】${pair} · ${rs}`];

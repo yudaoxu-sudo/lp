@@ -34,11 +34,15 @@ function score(pool) {
   const age = Number.isFinite(created) ? (now - created) / 3600000 : null;
   const turn = liq > 0 && vol > 0 ? vol / liq : null;
   const why = []; let s = 0;
-  if (turn !== null && turn >= 3 && turn <= 20) { s += 30; why.push('turnover_3_20'); }
+  // 换手只分层和标记，不再因为 >50 一票扣死。
+  if (turn !== null && turn < 1) { s -= 10; why.push('turnover_lt1'); }
+  else if (turn !== null && turn <= 10) { s += 10; why.push('turnover_1_10'); }
+  else if (turn !== null && turn <= 50) { s += 15; why.push('turnover_10_50'); }
+  else if (turn !== null && turn <= 200) { s += 10; why.push('turnover_50_200_high'); }
+  else if (turn !== null) { s += 10; why.push('turnover_gt200_extreme'); }
   if (age !== null && age >= 1 && age <= 72) { s += 30; why.push('age_1_72h'); }
   if (chg !== null && chg >= -10 && chg <= 200) { s += 20; why.push('chg_-10_200'); }
   if (chg !== null && chg < -10) { s -= 20; why.push('chg_lt_-10_penalty'); }
-  if (turn !== null && turn > 50) { s -= 60; why.push('turnover_gt50_penalty'); }
   let status = 'eligible';
   if ([liq, vol, chg, age, turn].some(v => v === null)) status = 'missing_metrics';
   else if (chg > 500 || chg < -90) status = 'anomaly_excluded';
@@ -63,9 +67,26 @@ for (const chain of batch) {
       const address = String(a.address || '');
       if (!address) continue;
       const m = score(p);
+      const name = String(a.name || '');
+      const parts = name.split('/').map(x => x.trim());
+      const quoteSymbol = parts.length > 1 ? parts[parts.length - 1] : '';
+      const feePct = num(a.pool_fee_percentage);
+      const rel = p.relationships || {};
+      const baseId = rel.base_token && rel.base_token.data ? String(rel.base_token.data.id || '') : '';
+      const quoteId = rel.quote_token && rel.quote_token.data ? String(rel.quote_token.data.id || '') : '';
+      const baseAddr = baseId ? baseId.split('_').pop() : '';
+      const quoteAddr = quoteId ? quoteId.split('_').pop() : '';
       all.push({
-        chain, address, name: a.name || '', symbol: String(a.name || '').split('/')[0].trim(),
-        pool: short(address), liq: m.liq, vol24h: m.vol, chg24h: m.chg, turnover: m.turn, age_h: m.age,
+        chain, address, name, symbol: parts[0] || '',
+        pool: short(address), pool_full: address,
+        contract: baseAddr, quote_contract: quoteAddr,
+        quote_symbol: quoteSymbol,
+        fee: feePct === null ? null : feePct / 100,
+        category_hint: null,
+        coverage_15m: null,
+        reward: null,
+        security: null,
+        liq: m.liq, vol24h: m.vol, chg24h: m.chg, turnover: m.turn, age_h: m.age,
         score: m.s, status: m.status, why: m.why,
         link: `https://www.geckoterminal.com/${chain}/pools/${address}`
       });

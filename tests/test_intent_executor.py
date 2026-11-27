@@ -46,7 +46,8 @@ def test_build_exit():
     cmd = iexec.build_command("exit", {
         "nft": "1", "liquidity": "100",
         "token_in": "0x" + "11" * 20, "token_out": "0x" + "22" * 20,
-        "path": "0x" + "11" * 20 + ",0x" + "22" * 20})
+        "path": "0x" + "11" * 20 + ",0x" + "22" * 20,
+        "tranches": "5000,3000,2000", "mins": "100,200,300"})
     assert cmd[1] == "exit" and "--confirm" in cmd and "1" in cmd
 
 
@@ -63,7 +64,8 @@ def test_reject_unknown_key():
 def test_dry_run_does_not_write(monkeypatch, capsys):
     db = make_db("exit", {"nft": "1", "liquidity": "1",
         "token_in": "0x" + "11" * 20, "token_out": "0x" + "22" * 20,
-        "path": "0x" + "11" * 20 + ",0x" + "22" * 20})
+        "path": "0x" + "11" * 20 + ",0x" + "22" * 20,
+        "tranches": "5000,3000,2000", "mins": "100,200,300"})
     try:
         summary = iexec.execute_intents(db_path=db, dry_run=True)
         assert summary["skipped"][0]["reason"] == "dry-run"
@@ -100,5 +102,50 @@ def test_invalid_marks_failed(monkeypatch):
         c = sqlite3.connect(db)
         assert c.execute("SELECT status FROM intents").fetchone()[0] == "failed"
         c.close()
+    finally:
+        os.unlink(db)
+
+
+def _exit_params(**extra):
+    p = {"nft": "1", "liquidity": "100",
+         "token_in": "0x" + "11" * 20, "token_out": "0x" + "22" * 20,
+         "path": "0x" + "11" * 20 + ",0x" + "22" * 20}
+    p.update(extra)
+    return p
+
+
+def test_old_exit_without_mins_is_rejected():
+    try:
+        iexec.build_command("exit", _exit_params())
+    except iexec.IntentError as e:
+        assert "mins" in str(e) or "缺少字段" in str(e)
+    else:
+        raise AssertionError("old exit without mins must be rejected")
+
+
+def test_exit_zero_mins_is_rejected():
+    try:
+        iexec.build_command("exit", _exit_params(tranches="5000,3000,2000", mins="0,100,100"))
+    except iexec.IntentError as e:
+        assert "mins" in str(e) or "大于零" in str(e)
+    else:
+        raise AssertionError("zero min tranche must be rejected")
+
+
+def test_exit_with_mins_and_tranches_builds():
+    cmd = iexec.build_command("exit", _exit_params(tranches="5000,3000,2000", mins="100,200,300"))
+    assert "--mins" in cmd and "100,200,300" in cmd
+    assert "--tranches" in cmd and "5000,3000,2000" in cmd
+
+
+def test_execute_rejects_old_exit_before_run(monkeypatch):
+    db = make_db("exit", _exit_params())
+    called = []
+    monkeypatch.setattr(iexec, "_run_command", lambda cmd: called.append(cmd))
+    try:
+        summary = iexec.execute_intents(db_path=db, dry_run=False)
+        assert not called
+        assert summary["failed"]
+        assert "mins" in summary["failed"][0]["error"] or "缺少字段" in summary["failed"][0]["error"]
     finally:
         os.unlink(db)

@@ -30,7 +30,7 @@ RESULT_LIMIT = 2000
 PREVIEW_ROOTS = ("/var/lib/lp-bot", "/tmp")
 
 ADD_KEYS = frozenset({"preview_path", "signer", "plan_hash"})
-EXIT_KEYS = frozenset({"nft", "liquidity", "token_in", "token_out", "path"})
+EXIT_KEYS = frozenset({"nft", "liquidity", "token_in", "token_out", "path", "tranches", "mins"})
 
 REQUIRED_COLUMNS = frozenset({
     "id", "at", "kind", "params", "reason", "status",
@@ -157,6 +157,16 @@ def _numeric_string(value, name, bits, allow_zero=False):
     return value
 
 
+def _triplet(value, name, bits, allow_zero=False):
+    if not isinstance(value, str):
+        raise IntentError(name + " 必须是三个逗号分隔的数字")
+    parts = value.split(",")
+    if len(parts) != 3:
+        raise IntentError(name + " 必须是三个逗号分隔的数字")
+    return [_numeric_string(part, name + "[{}]".format(index), bits, allow_zero=allow_zero)
+            for index, part in enumerate(parts)]
+
+
 def _address(value, name):
     if not isinstance(value, str) or not ADDRESS_RE.fullmatch(value):
         raise IntentError(name + " 必须是有效的 0x 地址")
@@ -204,9 +214,14 @@ def build_command(kind, params, lp_path=DEFAULT_LP):
             raise IntentError("path 起点必须等于 token_in")
         if route[-1].lower() != token_out.lower():
             raise IntentError("path 终点必须等于 token_out")
+        tranches = _triplet(params["tranches"], "tranches", bits=16)
+        if sum(int(x) for x in tranches) != 10000:
+            raise IntentError("tranches 三批之和必须等于 10000")
+        mins = _triplet(params["mins"], "mins", bits=256)
         return [executable, "exit", "--nft", nft, "--liquidity", liquidity,
                 "--token-in", token_in, "--token-out", token_out,
-                "--path", path, "--confirm", nft]
+                "--path", path, "--tranches", ",".join(tranches),
+                "--mins", ",".join(mins), "--confirm", nft]
     raise IntentError("kind 只允许 add 或 exit")
 def execute_intents(
     db_path=DEFAULT_DB,
